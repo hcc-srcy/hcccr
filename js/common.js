@@ -40,9 +40,10 @@
 
   function getSurveyHref(form) {
     const identifier = encodeURIComponent(form.slug || form.id);
-    return window.APP_CONFIG?.isGitHubPages
-      ? appUrl(`/survey-detail.html?id=${identifier}`)
-      : appUrl(`/surveys/${identifier}`);
+    if (window.APP_CONFIG?.isGitHubPages && form.visibility === "unlisted") {
+      return appUrl(`/survey-detail.html?id=${identifier}`);
+    }
+    return appUrl(`/surveys/${identifier}/`);
   }
 
   function showToast(message, type = "success") {

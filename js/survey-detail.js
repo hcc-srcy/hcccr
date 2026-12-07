@@ -22,7 +22,10 @@
   function surveyPublicUrl(target = form) {
     const siteUrl = String(window.APP_CONFIG.siteUrl || window.location.origin).replace(/\/+$/, "");
     const surveyIdentifier = encodeURIComponent(target?.slug || target?.id || identifier);
-    return `${siteUrl}/survey-detail.html?id=${surveyIdentifier}`;
+    if (window.APP_CONFIG.isGitHubPages && target?.visibility === "unlisted") {
+      return `${siteUrl}/survey-detail.html?id=${surveyIdentifier}`;
+    }
+    return `${siteUrl}/surveys/${surveyIdentifier}/`;
   }
 
   function updateSurveySeo({ indexable = false } = {}) {

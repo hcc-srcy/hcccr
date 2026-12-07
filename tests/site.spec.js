@@ -67,8 +67,8 @@ test("homepage and survey directory render", async ({ page }, testInfo) => {
   await page.goto("/surveys");
   await expect(page.getByRole("heading", { name: "兒少議題調查中心" })).toBeVisible();
   await expect(page.locator(".site-nav .nav-cta")).toHaveCSS("color", "rgb(255, 255, 255)");
-  await expect(page.locator("[data-survey-list] .survey-card")).toHaveCount(2);
-  await expect(page.locator("[data-survey-list] .survey-card__index")).toHaveCount(2);
+  await expect(page.locator("[data-survey-list] .survey-card")).toHaveCount(4);
+  await expect(page.locator("[data-survey-list] .survey-card__index")).toHaveCount(4);
   await expectNoHorizontalOverflow(page);
   expect(errors).toEqual([]);
 });
@@ -171,6 +171,7 @@ test("static pages expose canonical, social, and structured SEO metadata", async
     "兒少公共參與",
     "兒童權利公約",
   ]));
+  expect(homepageGraph.find((item) => item["@type"] === "Organization").logo.url).toBe("https://hcccr.bond/assets/site-logo.webp");
   await expect(page).toHaveTitle(/新竹縣兒少諮詢代表/);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /新竹縣政府社會處/);
   await expect(page.locator("#about")).toContainText("新竹縣政府相關局處");
@@ -224,7 +225,7 @@ test("survey and admin indexing follows the publication boundary", async ({ page
   await page.goto("/surveys/normal-teaching-2026");
   await expect(page.getByRole("heading", { name: "校園教學正常化實況調查" })).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index,follow,max-image-preview:large");
-  const publicCanonical = await page.evaluate(() => `${window.APP_CONFIG.siteUrl}/survey-detail.html?id=normal-teaching-2026`);
+  const publicCanonical = await page.evaluate(() => `${window.APP_CONFIG.siteUrl}/surveys/normal-teaching-2026/`);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", publicCanonical);
   const surveyStructured = JSON.parse(await page.locator("[data-seo-structured]").textContent());
   expect(surveyStructured["@graph"].find((item) => item["@type"] === "WebPage").name).toContain("校園教學正常化實況調查");
@@ -422,7 +423,7 @@ test("admin demo login, dashboard, builder and analytics work", async ({ page })
   await expect(page).toHaveURL(/admin\/dashboard(?:\.html)?/);
   await expect(page.getByRole("heading", { name: "所有調查" })).toBeVisible();
   await expect(page.locator(".dashboard-overview")).toBeVisible();
-  await expect(page.locator("[data-form-table] tr")).toHaveCount(3);
+  await expect(page.locator("[data-form-table] tr")).toHaveCount(5);
   await expectNoHorizontalOverflow(page);
 
   await page.goto("/admin/builder.html?id=f8a7b8c9-d0e1-4f2a-9b3c-4d5e6f708192");

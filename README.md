@@ -212,8 +212,9 @@ Resend API Key 只存放於 Supabase SMTP 設定。
 1. 使用 Node.js 20 執行 `npm run build:pages`。
 2. 將公開 Supabase 設定與網址設定注入 `.site/js/env.js`。
 3. 依部署網址重寫資源路徑、canonical、Open Graph 與 JSON-LD URL。
-4. 產生 `robots.txt`、`sitemap.xml`、`feed.xml`、`404.html` 與 `.nojekyll`。
-5. 將 `.site/` 部署至 GitHub Pages。
+4. 為公開列表中的問卷產生 `.site/surveys/{slug}/index.html`，在 JavaScript 執行前即提供問卷專屬標題、摘要、canonical、社群 metadata 與 JSON-LD。
+5. 產生 `robots.txt`、`sitemap.xml`、`feed.xml`、`404.html` 與 `.nojekyll`。
+6. 將 `.site/` 部署至 GitHub Pages。
 
 Repository **Settings → Secrets and variables → Actions → Variables** 需要設定：
 
@@ -226,7 +227,7 @@ Repository **Settings → Secrets and variables → Actions → Variables** 需�
 
 沒有自訂網域時，將 `PAGES_CUSTOM_DOMAIN` 留空，`PAGES_BASE_PATH` 設為 `/hcccr`，正式網址即為 `https://hcc-srcy.github.io/hcccr/`。
 
-建置時若 Supabase 暫時無法連線，仍會產生有效的靜態 sitemap 與 RSS，不會讓部署失敗。只有目前開放的 `public` 問卷會加入 sitemap 與 RSS。
+建置時若 Supabase 暫時無法連線，仍會產生有效的靜態 sitemap 與 RSS，不會讓部署失敗。只有目前開放的 `public` 問卷會標示為可索引並加入 sitemap 與 RSS；新增問卷或變更公開狀態後，需重新執行 Pages workflow，更新其靜態入口與搜尋引擎檔案。
 
 ### 自訂網域
 
@@ -253,7 +254,8 @@ Repository **Settings → Secrets and variables → Actions → Variables** 需�
 ## SEO 與索引規則
 
 - 公開靜態頁提供 canonical、Open Graph、Twitter Card、JSON-LD 與 RSS 自動探索。
-- 動態問卷預設 `noindex`，載入後只有目前開放的 `public` 問卷可切換為 `index`。
+- GitHub Pages 會為公開列表中的問卷產生 `/surveys/{slug}/` 靜態入口；原始 HTML 已包含問卷專屬 metadata 與不依賴 JavaScript 的公開摘要。
+- 只有目前開放的 `public` 問卷入口使用 `index`；其他動態或相容入口預設 `noindex`。
 - `public_password`、`unlisted`、未開始、已截止與暫停問卷不加入 sitemap 或 RSS。
 - 後台、個別回應、代表個人頁、含權杖的聯絡對話與列印頁不得被索引。
 - 網站不因 SEO 加入 Google Analytics、廣告像素或跨站追蹤器。
@@ -264,7 +266,7 @@ Repository **Settings → Secrets and variables → Actions → Variables** 需�
 .
 ├── index.html                 # 首頁
 ├── surveys.html              # 調查總覽
-├── survey-detail.html        # 動態調查頁／Pages 404 相容層來源
+├── survey-detail.html        # 動態調查頁／Pages 預先產生頁與 404 相容層來源
 ├── team.html                 # 代表團介紹
 ├── team-member.html          # 代表個人頁
 ├── rights.html               # 兒童權利公約

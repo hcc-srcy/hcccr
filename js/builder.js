@@ -111,7 +111,8 @@
 
   function updateFixedUrl() {
     const slug = builder.elements.slug.value.trim() || form?.id || "new-survey";
-    const url = new URL(window.HCCCR.getSurveyHref({ slug }), `${window.location.origin}/`).href;
+    const visibility = document.querySelector("[data-visibility]").value;
+    const url = new URL(window.HCCCR.getSurveyHref({ slug, visibility }), `${window.location.origin}/`).href;
     const printUrl = new URL(url);
     printUrl.searchParams.set("adminPrint", "1");
     const printButton = document.querySelector("[data-print-form]");

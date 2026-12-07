@@ -21,12 +21,12 @@
 - **網址路由**：
   - `/`：首頁（靜態門戶，包含導向 `/surveys` 之醒目按鈕）。
   - `/surveys`：議題調查總覽頁。
-  - `/surveys/{uuid}`：動態調查作答頁。Cloudflare 由 `_redirects` 重寫；GitHub Pages 的 200 回應連結使用 `/hcccr/survey-detail.html?id={uuid}`，並以部署成品的 `404.html` 相容既有漂亮網址。
+  - `/surveys/{slug}/`：動態調查作答頁。Cloudflare 由 `_redirects` 重寫；GitHub Pages 建置時為公開列表中的問卷產生 `surveys/{slug}/index.html`，讓漂亮網址直接回應 200 與問卷專屬 SEO metadata。`survey-detail.html?id={uuid}` 與部署成品的 `404.html` 僅作為未列出問卷及尚未重新部署之網址相容層。
   - `/contact`：公開聯絡表單，訊息僅可由白名單管理員於收件匣讀取。
   - `/terms`：個人資料保護與隱私權政策條款全文。
 - **樣式規範**：Vanilla CSS，定義 CSS 變數（主題色、圓角、陰影），必須提供專屬 `@media print` 列印樣式。
 - **介面系統**：`main.css` 定義全站設計變數與公開元件，`surveys.css`、`admin.css` 分別負責問卷工作區與管理工作區；三份樣式須各自維持單一來源，不得在檔尾疊加另一套舊版覆蓋層。視覺採暖色系親子質感與文青紙感的混合語彙：暖紙色（米白／卡其）和中性暖棕黑占 75% 以上，低飽和鼠尾草綠是主要品牌及互動色，赤陶粉僅用於重要行動與強調，暖沙黃只作少量標記；同一區段原則上只容許一個主要視覺概念。標題使用 Noto Serif TC 襯線字，正文維持 Noto Sans TC；圓角統一放大（6／10／18px），陰影一律採柔和暈染（無偏移、模糊漸淡），不使用硬位移色塊陰影。一般卡片、表格、表單與後台面板應使用 1px 暖色邊界，避免濃重黑框；旋轉與手寫元素不得進入資料表、表單或管理介面。公開頁維持柔和但克制的編輯表現，問卷採安靜的單欄工作軸，後台以排版、間距、分隔線及單一鼠尾草綠狀態建立品牌。首頁依「主視覺與成果統計→進行中調查→代表團使命與主要參與入口→常見問題」組織。頁面內容在 JavaScript 或捲動觀察器未執行時仍必須可見，題目在 320px 寬度必須安全換行，互動控制需有清楚的鍵盤焦點與行動版觸控區。
-- **SEO 與索引邊界**：公開靜態頁必須維護 canonical、Open Graph、Twitter Card、JSON-LD 與 RSS 自動探索標記。動態問卷預設 `noindex`，只有目前開放的 `public` 問卷可切換為 `index` 並加入部署 sitemap 與 RSS；`public_password`、`unlisted`、未開放問卷、管理後台、回應、代表個人頁、含權杖的聯絡對話頁與列印頁不得被索引或加入訂閱。`scripts/build-github-pages.js` 必須依正式網域或 Pages 子路徑重寫 SEO URL，且資料庫暫時不可用時仍須產生有效 sitemap 與 RSS，不得使部署失敗。
+- **SEO 與索引邊界**：公開靜態頁必須維護 canonical、Open Graph、Twitter Card、JSON-LD 與 RSS 自動探索標記。部署時須為公開列表中的問卷預先產生含標題、說明、類別、日期與麵包屑結構化資料的靜態入口，但只有目前開放的 `public` 問卷可標示為 `index` 並加入 sitemap 與 RSS；`public_password`、`unlisted`、未開放問卷、管理後台、回應、代表個人頁、含權杖的聯絡對話頁與列印頁不得被索引或加入訂閱。`scripts/build-github-pages.js` 必須依正式網域或 Pages 子路徑重寫 SEO URL，且資料庫暫時不可用時仍須產生有效 sitemap 與 RSS，不得使部署失敗。
 
 ### 2. 後端與資料庫 (Supabase & Resend)
 - **後端服務**：Supabase (PostgreSQL / RLS / Auth / Storage)。

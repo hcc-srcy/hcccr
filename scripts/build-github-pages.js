@@ -88,7 +88,7 @@ function isCurrentlyPublic(form) {
     && (!form.end_date || new Date(form.end_date).getTime() >= now);
 }
 
-async function getPublicSurveys() {
+async function getListedSurveys() {
   if (!supabaseUrl || !supabaseAnonKey) return [];
   try {
     const response = await fetch(`${supabaseUrl.replace(/\/+$/, "")}/rest/v1/rpc/list_public_forms`, {
@@ -103,11 +103,118 @@ async function getPublicSurveys() {
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const forms = await response.json();
-    return Array.isArray(forms) ? forms.filter(isCurrentlyPublic) : [];
+    return Array.isArray(forms) ? forms : [];
   } catch (error) {
-    console.warn(`Could not load public surveys for sitemap: ${error.message}`);
+    console.warn(`Could not load listed surveys for prerendering: ${error.message}`);
     return [];
   }
+}
+
+function htmlEscape(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function plainText(value, fallback = "") {
+  return String(value || fallback).replace(/\s+/g, " ").trim();
+}
+
+function surveyUrl(form) {
+  return `${publicOrigin}/surveys/${encodeURIComponent(form.slug)}/`;
+}
+
+function replaceMetaContent(html, attribute, key, content) {
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const expression = new RegExp(`(<meta\\s+[^>]*\\b${attribute}="${escapedKey}"[^>]*\\bcontent=")[^"]*("[^>]*>)`, "i");
+  return html.replace(expression, (match, before, after) => `${before}${htmlEscape(content)}${after}`);
+}
+
+function createSurveyStructuredData(form, url, title, description) {
+  const siteRoot = `${publicOrigin}/`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": `${url}#webpage`,
+        url,
+        name: title,
+        description,
+        isPartOf: { "@id": `${siteRoot}#website` },
+        about: [
+          { "@id": `${siteRoot}#organization` },
+          { "@type": "Thing", name: form.category || "新竹縣兒少議題" },
+        ],
+        datePublished: form.created_at || undefined,
+        dateModified: form.updated_at || undefined,
+        inLanguage: "zh-Hant-TW",
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "首頁", item: siteRoot },
+          { "@type": "ListItem", position: 2, name: "議題調查", item: `${publicOrigin}/surveys.html` },
+          { "@type": "ListItem", position: 3, name: form.title, item: url },
+        ],
+      },
+    ],
+  };
+}
+
+function createSurveyFallback(form) {
+  const category = htmlEscape(form.category || "兒少議題");
+  const description = htmlEscape(plainText(form.description, "參與新竹縣兒少議題調查，讓真實經驗進入公共決策。"));
+  const status = form.visibility === "public_password"
+    ? '<span class="tag tag--warning">需活動密碼</span>'
+    : "";
+  const endDate = form.end_date
+    ? `<span>截止日期：<time datetime="${htmlEscape(form.end_date)}">${htmlEscape(String(form.end_date).slice(0, 10))}</time></span>`
+    : "";
+  return `<article class="survey-header-card" data-prerendered-survey><div class="meta-row"><span class="tag tag--accent">${category}</span>${status}</div><h1>${htmlEscape(form.title)}</h1><p>${description}</p>${endDate ? `<div class="survey-meta">${endDate}</div>` : ""}</article><p class="empty-state">正在載入完整問卷…</p>`;
+}
+
+function createSurveyPage(template, form) {
+  const url = surveyUrl(form);
+  const title = `${plainText(form.title)}｜新竹縣兒少諮詢代表`;
+  const description = plainText(form.description, "參與新竹縣兒少議題調查，讓真實經驗進入公共決策。").slice(0, 160);
+  const indexable = isCurrentlyPublic(form);
+  const structuredData = JSON.stringify(createSurveyStructuredData(form, url, title, description)).replaceAll("<", "\\u003c");
+  let html = template
+    .replace(/<title>[^<]*<\/title>/i, () => `<title>${htmlEscape(title)}</title>`)
+    .replace(/(<link\s+[^>]*rel="canonical"[^>]*href=")[^"]*("[^>]*>)/i, (match, before, after) => `${before}${htmlEscape(url)}${after}`)
+    .replace(/(<script\s+type="application\/ld\+json"\s+data-seo-structured>)[\s\S]*?(<\/script>)/i, (match, before, after) => `${before}${structuredData}${after}`)
+    .replace(/<div class="survey-layout__inner" data-survey-root>[\s\S]*?<\/div>/i, () => `<div class="survey-layout__inner" data-survey-root>${createSurveyFallback(form)}</div>`);
+
+  html = replaceMetaContent(html, "name", "description", description);
+  html = replaceMetaContent(html, "name", "robots", indexable ? "index,follow,max-image-preview:large" : "noindex,follow");
+  html = replaceMetaContent(html, "property", "og:title", title);
+  html = replaceMetaContent(html, "property", "og:description", description);
+  html = replaceMetaContent(html, "property", "og:url", url);
+  html = replaceMetaContent(html, "property", "og:image:alt", `${form.title}議題調查`);
+  html = replaceMetaContent(html, "name", "twitter:title", title);
+  html = replaceMetaContent(html, "name", "twitter:description", description);
+  html = replaceMetaContent(html, "name", "twitter:image:alt", `${form.title}議題調查`);
+  return html;
+}
+
+function prerenderSurveyPages(forms) {
+  const template = fs.readFileSync(path.join(output, "survey-detail.html"), "utf8");
+  let count = 0;
+  for (const form of forms) {
+    if (!/^[a-z0-9-]+$/.test(String(form?.slug || ""))) {
+      console.warn(`Skipping survey with invalid slug: ${form?.slug || "(missing)"}`);
+      continue;
+    }
+    const directory = path.join(output, "surveys", form.slug);
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(directory, "index.html"), createSurveyPage(template, form));
+    count += 1;
+  }
+  return count;
 }
 
 function xmlEscape(value) {
@@ -133,7 +240,7 @@ function createSitemap(forms) {
     loc: `${publicOrigin}${pathname}`,
   }));
   const surveyUrls = forms.map((form) => ({
-    loc: `${publicOrigin}/survey-detail.html?id=${encodeURIComponent(form.slug || form.id)}`,
+    loc: surveyUrl(form),
     lastmod: form.updated_at ? String(form.updated_at).slice(0, 10) : "",
   }));
   const urls = [...staticUrls, ...surveyUrls].map(({ loc, lastmod }) => (
@@ -149,7 +256,7 @@ function rssDate(value) {
 
 function createRss(forms) {
   const surveyItems = forms.map((form) => {
-    const url = `${publicOrigin}/survey-detail.html?id=${encodeURIComponent(form.slug || form.id)}`;
+    const url = surveyUrl(form);
     const published = rssDate(form.updated_at || form.created_at);
     return `    <item>\n      <title>${xmlEscape(form.title)}</title>\n      <link>${xmlEscape(url)}</link>\n      <guid isPermaLink="true">${xmlEscape(url)}</guid>\n      <description>${xmlEscape(form.description || "參與新竹縣兒少議題調查。")}</description>${form.category ? `\n      <category>${xmlEscape(form.category)}</category>` : ""}${published ? `\n      <pubDate>${published}</pubDate>` : ""}\n    </item>`;
   }).join("\n");
@@ -178,7 +285,9 @@ window.HCCCR_ENV.SUPABASE_ANON_KEY = ${JSON.stringify(supabaseAnonKey)};
 window.HCCCR_ENV.SITE_URL = ${JSON.stringify(publicOrigin)};
 `);
 
-  const publicSurveys = await getPublicSurveys();
+  const listedSurveys = await getListedSurveys();
+  const publicSurveys = listedSurveys.filter(isCurrentlyPublic);
+  const prerenderedCount = prerenderSurveyPages(listedSurveys);
   fs.writeFileSync(path.join(output, "robots.txt"), `User-agent: *\nAllow: ${basePath ? `${basePath}/` : "/"}\nDisallow: ${basePath}/admin/\nSitemap: ${publicOrigin}/sitemap.xml\n`);
   fs.writeFileSync(path.join(output, "sitemap.xml"), createSitemap(publicSurveys));
   fs.writeFileSync(path.join(output, "feed.xml"), createRss(publicSurveys));
@@ -191,7 +300,7 @@ window.HCCCR_ENV.SITE_URL = ${JSON.stringify(publicOrigin)};
   if (unresolved.length) {
     throw new Error(`Unresolved root-relative URLs:\n${unresolved.join("\n")}`);
   }
-  console.log(`GitHub Pages artifact created at ${output} for ${publicOrigin}.`);
+  console.log(`GitHub Pages artifact created at ${output} for ${publicOrigin} with ${prerenderedCount} prerendered survey page(s).`);
 }
 
 build().catch((error) => {
