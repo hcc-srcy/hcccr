@@ -518,10 +518,20 @@ a { -webkit-tap-highlight-color: transparent; }
 .team-page .page-hero::before { background-image: url("../assets/hero-team.webp"); filter: none; }
 .rights-page .page-hero::before { background-image: url("../assets/hero-rights.webp"); filter: none; }
 .proposals-page .page-hero::before { background-image: url("../assets/hero-proposals.webp"); filter: none; }
+.team-overview__grid { display: grid; grid-template-columns: minmax(260px, 0.7fr) minmax(0, 1.3fr); gap: 86px; align-items: start; }
+.team-overview .section-heading { position: sticky; top: calc(var(--header-height) + 28px); margin: 0; }
+.team-overview__copy { max-width: 800px; padding-top: 10px; }
+.team-overview__copy > p { margin: 0; color: var(--ink-soft); font-size: 1rem; line-height: 1.9; }
+.team-overview__copy > p + p { margin-top: 22px; }
+.team-overview__links { display: flex; flex-wrap: wrap; gap: 18px 30px; margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line-strong); }
+.team-faq { border-top: 1px solid var(--line); }
 .page-hero__inner { position: relative; z-index: 1; min-height: 550px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding-block: 70px; }
 .page-hero__inner > * { max-width: 53%; }
 .page-hero h1,
 .page-intro h1 { margin: 0; font-size: 4.8rem; font-weight: 900; line-height: 1; }
+[data-content-key="home.hero_title"],
+[data-content-key="team.hero_title"],
+[data-content-key="team.rights_title"] { white-space: pre-line; }
 .page-hero__lead,
 .page-intro__lead { margin: 24px 0 0; color: var(--ink-soft); font-size: 1.02rem; line-height: 1.85; }
 .page-hero .text-link { margin-top: 26px; }
@@ -795,11 +805,13 @@ textarea.form-control,
   .hero__photo { width: 86%; height: 390px; margin-inline: auto; }
   .home-surveys .container,
   .mission-grid,
+  .team-overview__grid,
   .faq-layout,
   .contact-layout,
   .member-profile,
   .content-shell { grid-template-columns: 1fr; }
   .home-surveys .section-heading,
+  .team-overview .section-heading,
   .faq-layout .section-heading,
   .contact-context,
   .side-nav { position: static; }

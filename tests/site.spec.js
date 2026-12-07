@@ -193,6 +193,9 @@ test("static pages expose canonical, social, and structured SEO metadata", async
 
   await page.goto("/team.html");
   await expect(page.locator("main")).toContainText("新竹縣政府社會處");
+  await expect(page.getByRole("heading", { name: "新竹縣兒少代表是什麼？" })).toBeVisible();
+  const teamStructured = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())["@graph"];
+  expect(teamStructured.find((item) => item["@type"] === "FAQPage").mainEntity).toHaveLength(3);
   await page.goto("/surveys");
   await expect(page.locator("main")).toContainText("新竹縣政府相關單位");
   await page.goto("/proposals.html");
