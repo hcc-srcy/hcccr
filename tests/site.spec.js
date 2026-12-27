@@ -1,5 +1,13 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
+const axeSource = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+
+async function signInToDemo(page) {
+  await page.goto("/admin/");
+  await page.locator("#admin-email").fill("preview@example.org");
+  await page.getByRole("button", { name: "寄送登入連結" }).click();
+  await page.waitForURL(/dashboard/);
+}
 
 function watchPageErrors(page) {
   const errors = [];
@@ -35,9 +43,11 @@ async function getContrastRatio(locator) {
       });
       return (0.2126 * channels[0]) + (0.7152 * channels[1]) + (0.0722 * channels[2]);
     };
-    const style = getComputedStyle(element);
-    const foreground = luminance(parseRgb(style.color));
-    const background = luminance(parseRgb(style.backgroundColor));
+    // 元素本身透明時，往上找到實際看得見的背景色。
+    let surface = element;
+    while (surface.parentElement && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
+    const foreground = luminance(parseRgb(getComputedStyle(element).color));
+    const background = luminance(parseRgb(getComputedStyle(surface).backgroundColor));
     return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
   });
 }
@@ -68,12 +78,12 @@ test("homepage and survey directory render", async ({ page }, testInfo) => {
   await expect(page.getByRole("heading", { name: "兒少議題調查中心" })).toBeVisible();
   await expect(page.locator(".site-nav .nav-cta")).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(page.locator("[data-survey-list] .survey-card")).toHaveCount(4);
-  await expect(page.locator("[data-survey-list] .survey-card__index")).toHaveCount(4);
+  await expect(page.locator("[data-survey-list] .survey-card__icon")).toHaveCount(4);
   await expectNoHorizontalOverflow(page);
   expect(errors).toEqual([]);
 });
 
-test("editorial design tokens and responsive layouts remain consistent", async ({ page }) => {
+test("rounded design tokens and responsive layouts remain consistent", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(247, 242, 230)");
   await expect(page.locator(".site-header .brand__mark")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -82,6 +92,10 @@ test("editorial design tokens and responsive layouts remain consistent", async (
   await expect(page.locator(".hero__actions .button").first()).toHaveCSS("border-top-width", "2px");
   await expect(page.locator(".hero__actions .button").first()).toHaveCSS("background-color", "rgb(169, 88, 73)");
   await expect(page.locator(".hero__actions .button").first()).toHaveCSS("box-shadow", /rgba?\(47, 40, 32/);
+  for (const selector of [".site-header__inner", ".hero__actions .button", ".survey-card", ".faq-item", ".cta-panel"]) {
+    const radius = await page.locator(selector).first().evaluate((element) => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius));
+    expect(radius, selector).toBeGreaterThanOrEqual(14);
+  }
   expect(await getContrastRatio(page.locator(".hero__actions .button").first())).toBeGreaterThanOrEqual(4.5);
   expect(await getContrastRatio(page.locator(".home-about .mission-copy > p:not(.eyebrow)"))).toBeGreaterThanOrEqual(4.5);
 
@@ -149,7 +163,7 @@ test("public pages share the same complete footer", async ({ page }) => {
 
 test("static pages expose canonical, social, and structured SEO metadata", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index,follow,max-image-preview:large");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /^index,follow,max-image-preview:large/);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://hcccr.bond/");
   await expect(page.locator('link[rel="alternate"][type="application/rss+xml"]')).toHaveAttribute("href", "https://hcccr.bond/feed.xml");
   await expect(page.locator('link[rel="icon"][sizes="any"]')).toHaveAttribute("href", "/favicon.ico");
@@ -195,11 +209,134 @@ test("static pages expose canonical, social, and structured SEO metadata", async
   await expect(page.locator("main")).toContainText("新竹縣政府社會處");
   await expect(page.getByRole("heading", { name: "新竹縣兒少代表是什麼？" })).toBeVisible();
   const teamStructured = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())["@graph"];
-  expect(teamStructured.find((item) => item["@type"] === "FAQPage").mainEntity).toHaveLength(3);
+  expect(teamStructured.find((item) => item["@type"] === "FAQPage").mainEntity).toHaveLength(5);
   await page.goto("/surveys");
   await expect(page.locator("main")).toContainText("新竹縣政府相關單位");
   await page.goto("/proposals.html");
   await expect(page.locator("main")).toContainText("新竹縣政府回應");
+});
+
+test("target search terms appear in titles, headings, and llms.txt", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle(/^新竹縣兒少代表｜/);
+  await expect(page.locator("main")).toContainText("新竹縣兒少代表");
+  for (const [pathname, title, heading] of [
+    ["/team.html", /新竹縣兒少代表是什麼/, "新竹縣兒少代表是什麼？"],
+    ["/surveys", /新竹縣兒少議題調查/, "新竹縣兒少議題調查中心"],
+    ["/proposals.html", /新竹縣兒少政策提案/, "新竹縣兒少提案進度"],
+  ]) {
+    await page.goto(pathname);
+    await expect(page).toHaveTitle(title);
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.locator("h1")).toHaveCount(1);
+  }
+  const llms = await request.get("/llms.txt");
+  expect(llms.ok()).toBe(true);
+  const text = await llms.text();
+  expect(text).toContain("# 新竹縣兒少代表");
+  expect(text).toContain("第 10 條");
+});
+
+test("visible FAQ text matches its structured data", async ({ page }) => {
+  for (const pathname of ["/", "/team.html", "/rights.html"]) {
+    await page.goto(pathname);
+    const graph = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())["@graph"];
+    const structured = graph.find((item) => item["@type"] === "FAQPage").mainEntity.map((item) => [item.name, item.acceptedAnswer.text]);
+    const visible = await page.locator(".faq-item").evaluateAll((items) => items.map((item) => [item.querySelector("summary span").textContent, item.querySelector("p").textContent]));
+    expect(visible).toEqual(structured);
+  }
+});
+
+test("content saved with an older default follows the current default", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(() => {
+    const field = window.HCCCR_CONTENT_FIELDS.find((item) => item.previous?.length);
+    return {
+      old: window.HCCCR_CONTENT_RESOLVE({ [field.key]: field.previous[0] })[field.key] === window.HCCCR_CONTENT_DEFAULTS[field.key],
+      edited: window.HCCCR_CONTENT_RESOLVE({ [field.key]: "自訂文字" })[field.key],
+      terms: window.HCCCR_CONTENT_FIELDS.filter((item) => item.key.startsWith("terms.") && item.previous).length,
+    };
+  });
+  expect(result).toEqual({ old: true, edited: "自訂文字", terms: 0 });
+});
+
+test("every page passes the WCAG A and AA automated checks", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signInToDemo(page);
+  const failures = [];
+  for (const pathname of [
+    "/", "/surveys", "/surveys/normal-teaching-2026", "/surveys/school-lunch-2026", "/team.html", "/rights.html",
+    "/proposals.html", "/contact", "/terms", "/message-thread.html", "/team-member.html?id=missing",
+    "/admin/", "/admin/dashboard.html", "/admin/builder.html?id=f8a7b8c9-d0e1-4f2a-9b3c-4d5e6f708192",
+    "/admin/content.html", "/admin/inbox.html", "/admin/responses.html?form=f8a7b8c9-d0e1-4f2a-9b3c-4d5e6f708192",
+  ]) {
+    await page.goto(pathname, { waitUntil: "networkidle" });
+    await page.evaluate(axeSource);
+    const violations = await page.evaluate(() => window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] }));
+    violations.violations.forEach((violation) => failures.push(`${pathname} ${violation.id}: ${violation.nodes[0].target.join(" ")}`));
+  }
+  expect(failures).toEqual([]);
+});
+
+test("menus, tabs, dialogs, and form errors work from the keyboard", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".skip-link")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#main")).toBeFocused();
+
+  if (testInfo.project.name === "mobile") {
+    await page.locator("[data-menu-toggle]").focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(page.locator("[data-mobile-menu] a").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-menu-toggle]")).toBeFocused();
+  }
+
+  await page.goto("/surveys/normal-teaching-2026");
+  await page.locator("[data-consent-checkbox]").check();
+  await page.locator("[data-submit]").click();
+  await expect(page.locator('input[name="stage"]').first()).toBeFocused();
+  await expect(page.locator('input[name="stage"]').first()).toHaveAttribute("aria-invalid", "true");
+
+  await signInToDemo(page);
+  await page.goto("/admin/responses.html?form=f8a7b8c9-d0e1-4f2a-9b3c-4d5e6f708192");
+  await page.locator('[data-tab="summary"]').focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator('[data-tab="individual"]')).toBeFocused();
+  await expect(page.locator('[data-tab="individual"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#panel-individual")).toBeVisible();
+
+  await page.goto("/admin/inbox.html");
+  await page.locator("[data-open-compose]").click();
+  await expect(page.locator('[name="sender_name"]')).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("[data-compose-form] button[type=submit]")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-compose-dialog]")).toBeHidden();
+  await expect(page.locator("[data-open-compose]")).toBeFocused();
+});
+
+test("deleting the last representative can be saved", async ({ page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+  await signInToDemo(page);
+  await page.goto("/admin/content.html");
+  await page.locator("[data-add-member]").click();
+  await page.locator('[data-member-form] [name="name"]').fill("測試代表");
+  await page.getByRole("button", { name: "儲存代表" }).click();
+  await page.locator("[data-save-team]").click();
+  await expect(page.locator(".toast")).toContainText("代表名單已儲存");
+  await page.goto("/team.html");
+  await expect(page.locator(".team-card")).toContainText("測試代表");
+  await page.goto("/admin/content.html");
+  await page.locator("[data-remove-member]").click();
+  await page.locator("[data-save-team]").click();
+  await expect(page.locator(".toast")).toContainText("代表名單已儲存");
+  await page.goto("/team.html");
+  await expect(page.locator(".team-card")).toHaveCount(0);
 });
 
 test("robots, sitemap, and RSS discovery files are valid public endpoints", async ({ request }) => {
@@ -287,10 +424,10 @@ test("password survey rejects and accepts access password", async ({ page }) => 
   await expect(page.locator("[data-question]")).toHaveCount(0);
   await expect(page.locator("[data-response-form]")).toHaveCount(0);
   await page.locator("#access-password").fill("wrong");
-  await page.getByRole("button", { name: "驗證密碼" }).click();
+  await page.getByRole("button", { name: "開始" }).click();
   await expect(page.locator("[data-password-error]")).toContainText("不正確");
   await page.locator("#access-password").fill("2026");
-  await page.getByRole("button", { name: "驗證密碼" }).click();
+  await page.getByRole("button", { name: "開始" }).click();
   await expect(page.locator("[data-consent-card]")).toBeVisible();
   await expect(page.locator("[data-question]")).toHaveCount(5);
   const cardsStayInsideForm = await page.locator("[data-question]").evaluateAll((cards) => cards.every((card) => {

@@ -9,7 +9,6 @@
     document.body.classList.toggle("mode-kid", version === "kid");
     buttons.forEach((btn) => {
       const active = btn.dataset.versionBtn === version;
-      btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", String(active));
     });
     try {

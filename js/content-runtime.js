@@ -3,11 +3,10 @@
   if (!nodes.length || !window.HCCCR_DATA?.getSiteContent) return;
 
   try {
-    const stored = await window.HCCCR_DATA.getSiteContent();
-    const content = { ...(window.HCCCR_CONTENT_DEFAULTS || {}), ...stored };
+    const content = window.HCCCR_CONTENT_RESOLVE(await window.HCCCR_DATA.getSiteContent());
     nodes.forEach((node) => {
       const value = content[node.dataset.contentKey];
-      if (value !== undefined) node.textContent = window.HCCCR_CONTENT_NORMALIZE?.(value) ?? value;
+      if (value !== undefined && node.textContent !== value) node.textContent = value;
     });
     document.documentElement.dataset.contentReady = "true";
   } catch (error) {

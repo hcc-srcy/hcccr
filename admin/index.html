@@ -1,23 +1,46 @@
 <!DOCTYPE html>
 <html lang="zh-Hant-TW">
 <head>
-  <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>管理員登入｜竹縣兒少代表團</title>
-  <link rel="stylesheet" href="/css/main.css"><link rel="stylesheet" href="/css/admin.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script><script defer src="/js/env.js"></script><script defer src="/js/config.js"></script><script defer src="/js/data.js"></script><script defer src="/js/data-service.js"></script><script defer src="/js/common.js"></script><script defer src="/js/admin-auth.js"></script>
+<!-- layout:head -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#f7f2e6">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@700;900&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap">
+  <title>管理員登入｜竹縣兒少代表團</title>
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/admin.css">
+  <link rel="stylesheet" href="/css/print.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script defer src="/js/env.js"></script>
+  <script defer src="/js/config.js"></script>
+  <script defer src="/js/data.js"></script>
+  <script defer src="/js/content-config.js"></script>
+  <script defer src="/js/templates.js"></script>
+  <script defer src="/js/data-service.js"></script>
+  <script defer src="/js/common.js"></script>
+  <script defer src="/js/admin-auth.js"></script>
+<!-- /layout:head -->
 </head>
 <body data-admin-page="login">
-  <main class="admin-login">
+  <main class="admin-login" id="main" tabindex="-1">
     <section class="admin-login__form">
       <div class="login-panel">
-        <a class="brand" href="/"><span class="brand__mark"><img src="/assets/site-logo.webp" alt=""></span><span class="brand__text"><strong>竹縣兒少代表團網站管理</strong><small>HCCCR Administration</small></span></a>
-        <h1>管理員登入</h1><p>輸入白名單信箱，我們會寄送一次性登入連結。</p>
-        <div class="notice notice--demo notice--spaced" data-demo-only hidden><i data-lucide="flask-conical"></i><p>示範模式不會寄信，輸入任意電子郵件即可預覽後台。</p></div>
-        <form class="login-form" data-login-form><label class="form-label">管理員電子郵件<input class="form-control" id="admin-email" name="email" type="email" autocomplete="email" placeholder="name@example.org" required></label><p class="field-message" data-login-message></p><button class="button" type="submit">寄送登入連結 <i data-lucide="mail"></i></button></form>
+        <a class="brand" href="/"><span class="brand__mark"><img src="/assets/site-logo.webp" alt="" width="52" height="52"></span><span class="brand__text"><strong>竹縣兒少代表團網站管理</strong><small>僅限授權人員</small></span></a>
+        <h1>管理員登入</h1><p>用授權信箱收取一次性登入連結。</p>
+        <div class="notice notice--demo notice--spaced" data-demo-only hidden><i data-lucide="flask-conical"></i><p><strong>示範模式</strong>｜輸入任意 Email 即可預覽。</p></div>
+        <form class="login-form" data-login-form><label class="form-label">管理員 Email<input class="form-control" id="admin-email" name="email" type="email" autocomplete="email" placeholder="name@example.org" required></label><p class="field-message" data-login-message role="status"></p><button class="button" type="submit">寄送登入連結 <i data-lucide="mail"></i></button></form>
         <p class="login-panel__footer"><a class="text-link" href="/"><i data-lucide="arrow-left"></i> 返回官方網站</a></p>
       </div>
     </section>
-    <aside class="admin-login__visual"><div><p class="eyebrow">新竹縣兒少諮詢代表</p><h2>把回應整理成<br>能行動的依據。</h2><p>建立調查、檢視統計與管理個別回應，所有後台操作僅限授權人員。</p></div></aside>
+    <aside class="admin-login__visual" aria-hidden="true"><img src="/assets/hero-proposals.webp" alt="" width="1200" height="800"></aside>
   </main>
 </body>
 </html>

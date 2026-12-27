@@ -204,6 +204,10 @@
     exportButton.disabled = data.length === 0;
   }
 
+  function chartSummary(field, counts) {
+    return `${field.label}：${Object.entries(counts).map(([option, count]) => `${option} ${count} 人`).join("、")}`;
+  }
+
   function renderCharts(data) {
     charts.splice(0).forEach((chart) => chart.destroy());
     const chartFields = form.fields.filter((field) => ["radio", "checkbox"].includes(field.type));
@@ -211,7 +215,7 @@
       chartGrid.innerHTML = '<p class="empty-state">這份調查目前沒有可統計的選擇題。</p>';
       return;
     }
-    chartGrid.innerHTML = chartFields.map((field, index) => `<article class="chart-panel"><h3>${window.HCCCR.escapeHtml(field.label)}</h3><div class="chart-canvas-wrap"><canvas data-chart-index="${index}"></canvas></div></article>`).join("");
+    chartGrid.innerHTML = chartFields.map((field, index) => `<article class="chart-panel"><h3>${window.HCCCR.escapeHtml(field.label)}</h3><div class="chart-canvas-wrap"><canvas data-chart-index="${index}" role="img" aria-label="${window.HCCCR.escapeHtml(chartSummary(field, countValues(field, data)))}"></canvas></div></article>`).join("");
     chartFields.forEach((field, index) => {
       const counts = countValues(field, data);
       const isPie = field.type === "radio" && Object.keys(counts).length <= 5;
@@ -219,15 +223,15 @@
         type: isPie ? "doughnut" : "bar",
         data: {
           labels: Object.keys(counts),
-          datasets: [{ data: Object.values(counts), backgroundColor: isPie ? ["#244F9E", "#6E89BD", "#A9B8D4", "#D2DAE8", "#68645D"] : "#244F9E", borderColor: "#202020", borderWidth: isPie ? 0 : 1, borderRadius: isPie ? 0 : 3 }],
+          datasets: [{ data: Object.values(counts), backgroundColor: isPie ? ["#51684a", "#dba552", "#a95849", "#a9bb9c", "#8c7a5c"] : "#51684a", borderColor: "#fffdf7", borderWidth: isPie ? 3 : 0, borderRadius: isPie ? 6 : 10 }],
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           animation: false,
           indexAxis: isPie ? "x" : "y",
-          plugins: { legend: { display: isPie, position: "bottom", labels: { boxWidth: 12, font: { family: "system-ui" } } } },
-          scales: isPie ? {} : { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { grid: { display: false } } },
+          plugins: { legend: { display: isPie, position: "bottom", labels: { boxWidth: 12, color: "#2f2820", font: { family: "system-ui", size: 13 } } } },
+          scales: isPie ? {} : { x: { beginAtZero: true, grid: { color: "#e3d6bd" }, ticks: { precision: 0, color: "#4b4234" } }, y: { grid: { display: false }, ticks: { color: "#4b4234" } } },
         },
       });
       charts.push(chart);
@@ -245,7 +249,7 @@
   function renderIndividuals(data) {
     responseList.innerHTML = data.length ? data.map((submission, index) => {
       const summary = answerSummary(submission);
-      return `<article class="response-row"><span class="response-row__number">#${data.length - index}</span><div class="response-row__meta"><strong>${window.HCCCR.escapeHtml(summary.stage)} · ${window.HCCCR.formatDuration(submission.duration_seconds)}</strong><span>${window.HCCCR.formatDate(submission.submitted_at, true)}${summary.secondary ? ` · ${window.HCCCR.escapeHtml(String(summary.secondary))}` : ""}</span></div><a class="button button--secondary button--small" href="${window.HCCCR.appUrl("/admin/response-detail.html")}?form=${encodeURIComponent(form.id)}&id=${encodeURIComponent(submission.id)}">查看</a></article>`;
+      return `<article class="response-row"><span class="response-row__number">#${data.length - index}</span><div class="response-row__meta"><strong>${window.HCCCR.escapeHtml(summary.stage)} · ${window.HCCCR.formatDuration(submission.duration_seconds)}</strong><span>${window.HCCCR.formatDate(submission.submitted_at, true)}${summary.secondary ? ` · ${window.HCCCR.escapeHtml(String(summary.secondary))}` : ""}</span></div><a class="button button--secondary button--small" href="${window.HCCCR.appUrl("/admin/response-detail.html")}?form=${encodeURIComponent(form.id)}&id=${encodeURIComponent(submission.id)}">查看<span class="sr-only">第 ${data.length - index} 份回應</span></a></article>`;
     }).join("") : '<p class="empty-state">目前沒有符合條件的回應。</p>';
   }
 
@@ -260,7 +264,7 @@
     renderCharts(data);
     renderIndividuals(data);
     renderTable(data);
-    window.lucide?.createIcons();
+    window.HCCCR.refreshIcons();
   }
 
   async function loadForm(formId) {
@@ -274,10 +278,7 @@
     renderAll();
   }
 
-  document.querySelector("[data-response-tabs]").addEventListener("click", (event) => {
-    const button = event.target.closest("[data-tab]");
-    if (!button) return;
-    document.querySelectorAll("[data-tab]").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+  window.HCCCR.bindTabs(document.querySelector("[data-response-tabs]"), (button) => {
     document.querySelectorAll("[data-tab-panel]").forEach((panel) => { panel.hidden = panel.dataset.tabPanel !== button.dataset.tab; });
   });
   stageFilter.addEventListener("change", renderAll);
@@ -289,7 +290,7 @@
     await window.HCCCR_DATA.deleteSubmission(button.dataset.deleteResponse);
     submissions = submissions.filter((item) => item.id !== button.dataset.deleteResponse);
     renderAll();
-    window.HCCCR.showToast("回應已刪除。")
+    window.HCCCR.showToast("回應已刪除。");
   });
 
   try {

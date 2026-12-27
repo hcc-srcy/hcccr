@@ -12,6 +12,7 @@
   let proposals = [];
   let editingIndex = -1;
   let isDirty = false;
+  const proposalDialog = window.HCCCR.createDialog(dialog, document.querySelector("[data-add-proposal]"));
 
   function escape(value) {
     return window.HCCCR.escapeHtml(String(value || ""));
@@ -19,7 +20,7 @@
 
   function setDirty(value) {
     isDirty = value;
-    document.querySelectorAll("[data-proposals-unsaved]").forEach((node) => { node.hidden = !isDirty; });
+    render();
   }
 
   window.addEventListener("beforeunload", (event) => {
@@ -52,16 +53,17 @@
             <div class="team-editor__avatar"><i data-lucide="clipboard-list"></i></div>
             <div class="team-editor__info"><strong>${escape(proposal.title)}</strong><small>${escape(proposal.category || "")}${proposal.category ? " · " : ""}${escape(proposal.status || "已提出")}</small></div>
             <div class="team-editor__actions">
-              <button class="icon-button" type="button" data-move-proposal="${index}" data-direction="up" ${index === 0 ? "disabled" : ""} title="上移"><i data-lucide="chevron-up"></i><span class="sr-only">上移</span></button>
-              <button class="icon-button" type="button" data-move-proposal="${index}" data-direction="down" ${index === proposals.length - 1 ? "disabled" : ""} title="下移"><i data-lucide="chevron-down"></i><span class="sr-only">下移</span></button>
-              <button class="icon-button" type="button" data-duplicate-proposal="${index}" title="複製"><i data-lucide="copy"></i><span class="sr-only">複製</span></button>
-              <button class="icon-button" type="button" data-edit-proposal="${index}" title="編輯"><i data-lucide="pencil"></i><span class="sr-only">編輯</span></button>
-              <button class="icon-button" type="button" data-remove-proposal="${index}" title="刪除"><i data-lucide="trash-2"></i><span class="sr-only">刪除</span></button>
+              <button class="icon-button" type="button" data-move-proposal="${index}" data-direction="up" ${index === 0 ? "disabled" : ""} title="上移"><i data-lucide="chevron-up"></i><span class="sr-only">上移「${escape(proposal.title)}」</span></button>
+              <button class="icon-button" type="button" data-move-proposal="${index}" data-direction="down" ${index === proposals.length - 1 ? "disabled" : ""} title="下移"><i data-lucide="chevron-down"></i><span class="sr-only">下移「${escape(proposal.title)}」</span></button>
+              <button class="icon-button" type="button" data-duplicate-proposal="${index}" title="複製"><i data-lucide="copy"></i><span class="sr-only">複製「${escape(proposal.title)}」</span></button>
+              <button class="icon-button" type="button" data-edit-proposal="${index}" title="編輯"><i data-lucide="pencil"></i><span class="sr-only">編輯「${escape(proposal.title)}」</span></button>
+              <button class="icon-button" type="button" data-remove-proposal="${index}" title="刪除"><i data-lucide="trash-2"></i><span class="sr-only">刪除「${escape(proposal.title)}」</span></button>
             </div>
-          </li>`).join("")}</ul>
-        <div class="team-editor__save"><span class="tag tag--warning" data-proposals-unsaved hidden><i data-lucide="alert-circle"></i> 尚未儲存</span><button class="button button--small" type="button" data-save-proposals><i data-lucide="save"></i> 儲存提案</button></div>`
-      : `<p class="empty-state">目前沒有任何提案，點右上角「新增提案」開始建立。</p>`;
-    window.lucide?.createIcons();
+          </li>`).join("")}</ul>`
+      : '<p class="empty-state">還沒有提案</p>';
+    // 清單清空後仍要能儲存，刪除最後一項提案才會生效。
+    if (proposals.length || isDirty) editor.insertAdjacentHTML("beforeend", `<div class="team-editor__save">${isDirty ? '<span class="tag tag--warning" role="status"><i data-lucide="alert-circle"></i> 尚未儲存</span>' : ""}<button class="button button--small" type="button" data-save-proposals><i data-lucide="save"></i> 儲存提案</button></div>`);
+    window.HCCCR.refreshIcons();
     updateCategoryList();
   }
 
@@ -89,12 +91,11 @@
     } else {
       form.elements.status.value = "已提出";
     }
-    dialog.hidden = false;
-    form.elements.title.focus();
+    proposalDialog.open(form.elements.title);
   }
 
   function closeDialog() {
-    dialog.hidden = true;
+    proposalDialog.close();
     editingIndex = -1;
   }
 
@@ -117,7 +118,6 @@
         copy.title = `${copy.title}（複製）`;
         proposals = [...proposals.slice(0, index + 1), copy, ...proposals.slice(index + 1)];
         setDirty(true);
-        render();
       }
       return;
     }
@@ -128,7 +128,6 @@
       if (proposal && window.confirm(`確定要刪除「${proposal.title}」嗎？`)) {
         proposals = proposals.filter((_, i) => i !== index);
         setDirty(true);
-        render();
       }
       return;
     }
@@ -139,7 +138,6 @@
       if (swapWith < 0 || swapWith >= proposals.length) return;
       [proposals[index], proposals[swapWith]] = [proposals[swapWith], proposals[index]];
       setDirty(true);
-      render();
       return;
     }
     if (event.target.closest("[data-save-proposals]")) {
@@ -160,7 +158,6 @@
 
   document.querySelector("[data-add-proposal]").addEventListener("click", () => openDialog(-1));
   document.querySelectorAll("[data-close-proposal]").forEach((button) => button.addEventListener("click", closeDialog));
-  dialog.addEventListener("click", (event) => { if (event.target === dialog) closeDialog(); });
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -193,7 +190,6 @@
     }
     setDirty(true);
     closeDialog();
-    render();
   });
 
   (async function load() {

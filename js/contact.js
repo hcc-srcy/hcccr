@@ -29,11 +29,15 @@
       });
       const threadPath = window.HCCCR.appUrl(`/message-thread.html?id=${encodeURIComponent(result.id)}&token=${encodeURIComponent(result.access_token)}`);
       const threadLink = `${window.location.origin}${threadPath}`;
-      form.innerHTML = `<div class="contact-success"><span><i data-lucide="check"></i></span><h2>訊息已送出</h2><p>管理團隊會盡快處理，也可能直接在下方對話連結中回覆你。請保留這組連結以便追蹤。</p>
-        <div class="contact-tracking"><p>追蹤這則訊息的專屬連結（請自行保存，勿轉傳給他人）：</p><div class="thread-link-box"><i data-lucide="link"></i><input type="text" readonly value="${window.HCCCR.escapeHtml(threadLink)}" data-tracking-link><button class="icon-button" type="button" data-copy-tracking-link title="複製連結"><i data-lucide="copy"></i><span class="sr-only">複製連結</span></button></div></div>
-        <a class="button button--secondary" href="${threadLink}">查看對話</a>
-        <a class="button button--ghost" href="${window.HCCCR.appUrl("/")}">返回首頁</a></div>`;
-      window.lucide?.createIcons();
+      form.innerHTML = `<div class="contact-success">
+        <span class="icon-bubble icon-bubble--large"><i data-lucide="mail-check"></i></span>
+        <h2 tabindex="-1" data-contact-success>訊息已送出</h2>
+        <p>我們會在這個專屬連結回覆你。請存下來，不要轉傳。</p>
+        <div class="thread-link-box"><i data-lucide="link"></i><input type="text" readonly value="${window.HCCCR.escapeHtml(threadLink)}" aria-label="專屬對話連結" data-tracking-link><button class="icon-button" type="button" data-copy-tracking-link title="複製連結"><i data-lucide="copy"></i><span class="sr-only">複製連結</span></button></div>
+        <div class="contact-success__actions"><a class="button" href="${window.HCCCR.escapeHtml(threadLink)}">查看對話</a><a class="button button--ghost" href="${window.HCCCR.appUrl("/")}">返回首頁</a></div>
+      </div>`;
+      window.HCCCR.refreshIcons();
+      form.querySelector("[data-contact-success]").focus();
       form.querySelector("[data-copy-tracking-link]")?.addEventListener("click", async () => {
         const input = form.querySelector("[data-tracking-link]");
         input?.select();
@@ -46,10 +50,10 @@
       });
     } catch (submissionError) {
       console.error(submissionError);
-      error.textContent = "目前無法送出訊息，請稍後再試。若短時間內已多次送出，請等待 10 分鐘。";
+      error.textContent = "目前無法送出，請稍後再試。連續送出多次時，需等待 10 分鐘。";
       submit.disabled = false;
       submit.innerHTML = originalMarkup;
-      window.lucide?.createIcons();
+      window.HCCCR.refreshIcons();
     }
   });
 })();

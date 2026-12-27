@@ -17,8 +17,10 @@
   }
 
   .announcement,
+  .skip-link,
   .site-header,
   .site-footer,
+  .cta-section,
   .button,
   .page-actions,
   .side-nav,
@@ -37,12 +39,15 @@
     padding: 0;
   }
 
-  .page-intro,
+  .page-hero,
   .section {
     padding: 0 0 18pt;
     background: white;
     border: 0;
   }
+
+  .section::before { display: none; }
+  .page-hero__visual { display: none; }
 
   a {
     color: #000;
@@ -62,5 +67,6 @@
   .response-block {
     box-shadow: none !important;
     border: 1px solid #bbb !important;
+    border-radius: 8pt !important;
   }
 }

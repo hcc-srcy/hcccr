@@ -96,17 +96,17 @@
     document.querySelector("[data-field-count]").textContent = `${questionCount} 題・${sectionCount} 區段`;
     list.innerHTML = fields.map((field, index) => `
       <article class="field-editor ${isSection(field) ? "field-editor--section" : ""}" draggable="true" data-field-index="${index}">
-        <div class="drag-handle" title="拖曳排序"><i data-lucide="grip-vertical"></i></div>
+        <div class="drag-handle" title="拖曳排序" aria-hidden="true"><i data-lucide="grip-vertical"></i></div>
         <div class="field-editor__body">
           <div class="field-editor__row"><label class="form-label">${isSection(field) ? "區段標題" : "題目"}<input class="form-control" data-field-prop="label" value="${escape(field.label)}"></label><label class="form-label">類型<select class="form-control" data-field-prop="type">${Object.entries(typeLabels).map(([value, label]) => `<option value="${value}" ${field.type === value ? "selected" : ""}>${label}</option>`).join("")}</select></label></div>
           <label class="form-label">補充說明（選填）<input class="form-control" data-field-prop="description" value="${escape(field.description || "")}"></label>
-          ${optionTypes.has(field.type) ? `<div class="options-editor" data-options>${(field.options || []).map((option, optionIndex) => `<div class="option-editor"><span class="option-editor__dot"></span><input class="form-control" data-option-index="${optionIndex}" value="${escape(option)}" aria-label="選項 ${optionIndex + 1}"><button class="icon-button" type="button" data-remove-option="${optionIndex}" title="刪除選項"><i data-lucide="x"></i></button></div>`).join("")}<button class="button button--secondary button--small option-editor__add" type="button" data-add-option><i data-lucide="plus"></i> 新增選項</button></div>` : ""}
+          ${optionTypes.has(field.type) ? `<div class="options-editor" data-options>${(field.options || []).map((option, optionIndex) => `<div class="option-editor"><span class="option-editor__dot"></span><input class="form-control" data-option-index="${optionIndex}" value="${escape(option)}" aria-label="選項 ${optionIndex + 1}"><button class="icon-button" type="button" data-remove-option="${optionIndex}" title="刪除選項"><i data-lucide="x"></i><span class="sr-only">刪除選項 ${optionIndex + 1}</span></button></div>`).join("")}<button class="button button--secondary button--small option-editor__add" type="button" data-add-option><i data-lucide="plus"></i> 新增選項</button></div>` : ""}
           ${branchingMarkup(field, index)}
-          ${isSection(field) ? '<p class="field-editor__hint">單選題可跳到這個區段；被略過區段的題目不會驗證或儲存。</p>' : `<div class="toggle-row"><div><strong>必填</strong><small>填答者必須完成此題</small></div><label class="switch"><input type="checkbox" data-field-prop="required" ${field.required ? "checked" : ""}><span></span></label></div>`}
+          ${isSection(field) ? "" : `<label class="toggle-row">必填<span class="switch"><input type="checkbox" data-field-prop="required" ${field.required ? "checked" : ""}><span></span></span></label>`}
         </div>
-        <div class="field-editor__actions"><button class="icon-button" type="button" data-move="up" title="上移" ${index === 0 ? "disabled" : ""}><i data-lucide="arrow-up"></i></button><button class="icon-button" type="button" data-move="down" title="下移" ${index === fields.length - 1 ? "disabled" : ""}><i data-lucide="arrow-down"></i></button><button class="icon-button" type="button" data-remove-field title="刪除${isSection(field) ? "區段" : "題目"}"><i data-lucide="trash-2"></i></button></div>
+        <div class="field-editor__actions"><button class="icon-button" type="button" data-move="up" title="上移" ${index === 0 ? "disabled" : ""}><i data-lucide="arrow-up"></i><span class="sr-only">上移「${escape(field.label)}」</span></button><button class="icon-button" type="button" data-move="down" title="下移" ${index === fields.length - 1 ? "disabled" : ""}><i data-lucide="arrow-down"></i><span class="sr-only">下移「${escape(field.label)}」</span></button><button class="icon-button" type="button" data-remove-field title="刪除${isSection(field) ? "區段" : "題目"}"><i data-lucide="trash-2"></i><span class="sr-only">刪除「${escape(field.label)}」</span></button></div>
       </article>`).join("");
-    window.lucide?.createIcons();
+    window.HCCCR.refreshIcons();
   }
 
   function updateFixedUrl() {
@@ -152,6 +152,9 @@
     if (target < 0 || target >= fields.length) return;
     [fields[index], fields[target]] = [fields[target], fields[index]];
     renderFields();
+    // 重新繪製後把焦點還給同一題，鍵盤使用者可以連續移動。
+    const moved = list.querySelector(`[data-field-index="${target}"]`);
+    (moved.querySelector(`[data-move="${direction}"]:not(:disabled)`) || moved.querySelector("[data-move]:not(:disabled)"))?.focus();
   }
 
   list.addEventListener("input", (event) => {
@@ -270,14 +273,14 @@
   document.querySelector("[data-add-field]").addEventListener("click", () => {
     fields.push(defaultField(document.querySelector("[data-new-field-type]").value));
     renderFields();
-    list.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "center" });
+    list.lastElementChild?.scrollIntoView({ behavior: window.HCCCR.scrollBehavior(), block: "center" });
   });
 
   builder.elements.slug.addEventListener("input", updateFixedUrl);
   document.querySelector("[data-visibility]").addEventListener("change", syncVisibility);
   document.querySelector("[data-copy-url]").addEventListener("click", async () => {
     await navigator.clipboard.writeText(document.querySelector("[data-fixed-url]").value);
-    window.HCCCR.showToast("固定網址已複製。")
+    window.HCCCR.showToast("固定網址已複製。");
   });
   document.querySelector("[data-print-form]").addEventListener("click", (event) => {
     if (!event.currentTarget.dataset.printUrl || event.currentTarget.disabled) return;
@@ -330,7 +333,7 @@
       history.replaceState({}, "", `${window.HCCCR.appUrl("/admin/builder.html")}?id=${encodeURIComponent(form.id)}`);
       document.querySelector("[data-builder-title]").textContent = "編輯調查";
       updateFixedUrl();
-      window.HCCCR.showToast("調查已儲存。")
+      window.HCCCR.showToast("調查已儲存。");
     } catch (error) {
       window.HCCCR.showToast("儲存失敗，請稍後再試。", "error");
       console.error(error);

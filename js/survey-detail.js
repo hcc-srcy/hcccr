@@ -101,23 +101,24 @@
     if (isSection(field)) {
       const sectionNumber = form.fields.slice(0, index + 1).filter(isSection).length;
       const description = field.description ? `<p>${window.HCCCR.escapeHtml(field.description)}</p>` : "";
-      return `<section class="survey-section-heading" data-form-node="${nodeId}" data-survey-section="${nodeId}"><span>第 ${sectionNumber} 區</span><h2>${window.HCCCR.escapeHtml(field.label)}</h2>${description}</section>`;
+      return `<section class="survey-section-heading" data-form-node="${nodeId}" data-survey-section="${nodeId}"><span>第 ${sectionNumber} 部分</span><h2>${window.HCCCR.escapeHtml(field.label)}</h2>${description}</section>`;
     }
     const questionNumber = form.fields.slice(0, index + 1).filter((candidate) => !isSection(candidate)).length;
-    const label = `${window.HCCCR.escapeHtml(field.label)}${field.required ? '<span class="required-mark" aria-label="必填">*</span>' : ""}`;
-    const description = field.description ? `<p class="question-description">${window.HCCCR.escapeHtml(field.description)}</p>` : "";
-    const error = `<p class="field-message" id="error-${field.id}" data-field-error></p>`;
+    const label = `${window.HCCCR.escapeHtml(field.label)}${field.required ? '<span class="required-mark">*<span class="sr-only">（必填）</span></span>' : ""}`;
+    const description = field.description ? `<p class="question-description" id="description-${nodeId}">${window.HCCCR.escapeHtml(field.description)}</p>` : "";
+    const error = `<p class="field-message" id="error-${nodeId}" data-field-error></p>`;
+    const describedBy = `aria-describedby="${field.description ? `description-${nodeId} ` : ""}error-${nodeId}"`;
     const common = `name="${window.HCCCR.escapeHtml(field.id)}" data-field-id="${window.HCCCR.escapeHtml(field.id)}"`;
 
     if (field.type === "radio" || field.type === "checkbox") {
-      return `<fieldset class="question-card" data-form-node="${nodeId}" data-question="${nodeId}"><legend>${questionNumber}. ${label}</legend>${description}<div class="options-list">${(field.options || []).map((option) => `<label class="option-row"><input type="${field.type}" ${common} value="${window.HCCCR.escapeHtml(option)}"><span>${window.HCCCR.escapeHtml(option)}</span></label>`).join("")}</div>${error}</fieldset>`;
+      return `<fieldset class="question-card" data-form-node="${nodeId}" data-question="${nodeId}" ${field.type === "radio" ? `role="radiogroup" aria-required="${Boolean(field.required)}" ` : ""}${describedBy}><legend>${questionNumber}. ${label}</legend>${description}<div class="options-list">${(field.options || []).map((option) => `<label class="option-row"><input type="${field.type}" ${common} value="${window.HCCCR.escapeHtml(option)}"><span>${window.HCCCR.escapeHtml(option)}</span></label>`).join("")}</div>${error}</fieldset>`;
     }
 
     const inputType = field.type === "date" ? "date" : "text";
     const control = field.type === "textarea"
-      ? `<textarea id="field-${field.id}" class="textarea-input" ${common} placeholder="${window.HCCCR.escapeHtml(field.placeholder || "")}" aria-describedby="error-${field.id}"></textarea>`
-      : `<input id="field-${field.id}" class="${field.type === "date" ? "date-input" : "text-input"}" type="${inputType}" ${common} placeholder="${window.HCCCR.escapeHtml(field.placeholder || "")}" aria-describedby="error-${field.id}">`;
-    return `<div class="question-card" data-form-node="${nodeId}" data-question="${nodeId}"><label class="question-label" for="field-${field.id}">${questionNumber}. ${label}</label>${description}${control}${error}</div>`;
+      ? `<textarea id="field-${nodeId}" class="textarea-input" ${common} placeholder="${window.HCCCR.escapeHtml(field.placeholder || "")}" ${describedBy} aria-required="${Boolean(field.required)}"></textarea>`
+      : `<input id="field-${nodeId}" class="${field.type === "date" ? "date-input" : "text-input"}" type="${inputType}" ${common} placeholder="${window.HCCCR.escapeHtml(field.placeholder || "")}" ${describedBy} aria-required="${Boolean(field.required)}">`;
+    return `<div class="question-card" data-form-node="${nodeId}" data-question="${nodeId}"><label class="question-label" for="field-${nodeId}">${questionNumber}. ${label}</label>${description}${control}${error}</div>`;
   }
 
   function render() {
@@ -127,37 +128,32 @@
         <div class="questions-list">${form.fields.map(fieldMarkup).join("")}</div>
       </div>` : needsPassword ? "" : `
       <section class="consent-card" data-consent-card>
-        <div class="gate-heading"><span class="gate-heading__icon"><i data-lucide="shield-check"></i></span><div><h2>個資蒐集告知暨隱私權與服務條款</h2><p>同意後才會開始計算作答時間。</p></div></div>
-        <div class="gate-body"><div class="consent-summary" tabindex="0"><p>本調查由新竹縣兒少諮詢代表辦理，填答資料用於兒少權益議題研究、統計與政策倡議。</p><ul><li>公開成果僅呈現去識別化統計，不公開個別原始回答。</li><li>請勿在自由文字欄位填寫姓名、班級、電話等識別資訊。</li><li>我們會記錄開始、送出時間及作答費時。</li></ul><p><a href="${window.HCCCR.appUrl("/terms")}" target="_blank" rel="noopener">閱讀完整隱私權與服務條款</a></p></div><label class="check-row"><input type="checkbox" data-consent-checkbox><span>我已閱讀並同意上述告知事項與隱私權條款</span></label></div>
+        <div class="gate-heading"><span class="icon-bubble"><i data-lucide="shield-check"></i></span><h2>個資蒐集告知</h2></div>
+        <div class="gate-body"><ul class="consent-summary"><li><i data-lucide="target"></i><span>由新竹縣兒少諮詢代表辦理，用於兒少權益議題研究、統計與政策倡議。</span></li><li><i data-lucide="chart-pie"></i><span>公開成果只呈現去識別化統計，不公開個別回答。</span></li><li><i data-lucide="user-round-x"></i><span>請勿填寫姓名、班級、電話等可識別身分的資訊。</span></li><li><i data-lucide="timer"></i><span>我們會記錄開始、送出時間及作答費時。</span></li></ul><label class="check-row"><input type="checkbox" data-consent-checkbox id="consent-checkbox"><span>我已閱讀並同意上述事項與<a href="${window.HCCCR.appUrl("/terms")}" target="_blank" rel="noopener">隱私權與服務條款<span class="sr-only">（另開新視窗）</span></a></span></label></div>
       </section>
       <form data-response-form novalidate>
         <div class="questions-shell is-locked" data-questions-shell>
-          <div class="locked-overlay" data-locked-overlay><div class="locked-overlay__content"><i data-lucide="lock-keyhole"></i>請先完成上方條款同意</div></div>
+          <div class="locked-overlay" data-locked-overlay><a href="#consent-checkbox"><i data-lucide="lock-keyhole"></i> 同意後開始作答</a></div>
           <div class="questions-list" data-questions-list inert>${form.fields.map(fieldMarkup).join("")}</div>
         </div>
-        <div data-branch-terminal hidden></div>
-        <div class="progress-line no-print" aria-hidden="true"><span data-progress></span></div>
-        <div class="form-footer no-print"><p><span class="required-mark">*</span> 為必填問題</p><button class="button" type="submit" disabled data-submit>送出回答 <i data-lucide="send"></i></button></div>
+        <div data-branch-terminal role="status" hidden></div>
+        <div class="progress-line no-print" role="progressbar" aria-label="作答進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-progressbar><span data-progress></span></div>
+        <div class="form-footer no-print"><p><span class="required-mark">*</span> 為必填問題</p><button class="button button--accent" type="submit" disabled data-submit>送出回答 <i data-lucide="send"></i></button></div>
       </form>`;
     root.innerHTML = `
-      <article class="survey-header-card">
+      <header class="survey-header-card">
         <div class="meta-row"><span class="tag tag--accent">${window.HCCCR.escapeHtml(form.category)}</span>${form.is_edited ? '<span class="tag">已編輯</span>' : ""}${needsPassword ? '<span class="tag tag--warning"><i data-lucide="lock-keyhole"></i> 需活動密碼</span>' : ""}</div>
         <h1>${window.HCCCR.escapeHtml(form.title)}</h1><p>${window.HCCCR.escapeHtml(form.description)}</p>
-        <div class="survey-meta"><span><i data-lucide="clock-3"></i> 約 ${form.estimated_minutes || 3} 分鐘</span><span><i data-lucide="calendar-days"></i> 截止 ${window.HCCCR.formatDate(form.end_date)}</span>${form.is_edited ? `<span><i data-lucide="pencil-line"></i> 修訂於 ${window.HCCCR.formatDate(form.updated_at, true)}</span>` : ""}</div>
-      </article>
-      <div class="notice notice--demo survey-demo-notice no-print" data-demo-only hidden><i data-lucide="flask-conical"></i><p>目前為示範模式，送出內容只暫存於這個瀏覽器分頁。</p></div>
-      ${needsPassword ? `<section class="password-card" data-password-gate><div class="gate-heading"><span class="gate-heading__icon"><i data-lucide="key-round"></i></span><div><h2>輸入活動密碼</h2><p>此調查限受邀參與者填寫。</p></div></div><form class="gate-body" data-password-form><label for="access-password">活動密碼</label><input id="access-password" name="password" type="password" autocomplete="one-time-code" required><p class="field-message" data-password-error></p><div class="gate-actions"><button class="button button--small" type="submit">驗證密碼 <i data-lucide="arrow-right"></i></button></div></form></section>` : ""}
+        <div class="survey-meta"><span><i data-lucide="clock-3"></i> 約 ${form.estimated_minutes || 3} 分鐘</span>${form.end_date ? `<span><i data-lucide="calendar-days"></i> ${window.HCCCR.formatDate(form.end_date)}截止</span>` : ""}${form.is_edited ? `<span><i data-lucide="pencil-line"></i> ${window.HCCCR.formatDate(form.updated_at)}修訂</span>` : ""}</div>
+      </header>
+      <div class="notice notice--demo survey-demo-notice no-print" data-demo-only hidden><i data-lucide="flask-conical"></i><p><strong>示範模式</strong>｜回答只暫存在這個瀏覽器分頁。</p></div>
+      ${needsPassword ? `<section class="password-card" data-password-gate><div class="gate-heading"><span class="icon-bubble icon-bubble--yellow"><i data-lucide="key-round"></i></span><div><h2>輸入活動密碼</h2><p>限受邀參與者填寫</p></div></div><form class="gate-body" data-password-form><label for="access-password">活動密碼</label><input id="access-password" name="password" type="password" autocomplete="one-time-code" aria-describedby="password-error" required><p class="field-message" id="password-error" role="alert" data-password-error></p><div class="gate-actions"><button class="button" type="submit">開始 <i data-lucide="arrow-right"></i></button></div></form></section>` : ""}
       ${responseMarkup}
       <p class="survey-footnote">本問卷由新竹縣兒少諮詢代表發布 · <a href="${window.HCCCR.appUrl("/terms")}">隱私權政策</a></p>`;
 
     if (!adminPrint) bindEvents();
-    window.lucide?.createIcons();
-    document.querySelectorAll("[data-demo-only]").forEach((node) => { node.hidden = window.HCCCR_DATA.mode !== "demo"; });
-  }
-
-  function unlockConsent() {
-    root.querySelector("[data-consent-card]").hidden = false;
-    root.querySelector("[data-consent-card]").scrollIntoView({ behavior: "smooth", block: "center" });
+    window.HCCCR.refreshIcons();
+    window.HCCCR.initDemoNotice();
   }
 
   function unlockQuestions() {
@@ -252,8 +248,8 @@
     const screenout = terminal.action === "screenout";
     container.hidden = false;
     container.innerHTML = `<section class="password-card branch-terminal-card">
-      <div class="gate-heading"><span class="gate-heading__icon"><i data-lucide="${screenout ? "circle-stop" : "send"}"></i></span><div><h2>${screenout ? "本次填答到此結束" : "可以送出目前回答"}</h2><p>${screenout ? "依據你的選擇，這份回答不會送出，也不會納入統計。" : "後續題目不需填寫，確認後會送出目前有效的回答。"}</p></div></div>
-      <div class="gate-actions"><button class="button button--small" type="button" data-branch-end="${terminal.action}">${screenout ? "結束問卷" : "確認並送出"} <i data-lucide="${screenout ? "arrow-right" : "send"}"></i></button></div>
+      <div class="gate-heading"><span class="icon-bubble"><i data-lucide="${screenout ? "circle-stop" : "send"}"></i></span><div><h2>${screenout ? "本次填答到此結束" : "可以送出目前回答"}</h2><p>${screenout ? "這份回答不會送出，也不會納入統計。" : "後面的題目不用填。"}</p></div></div>
+      <div class="gate-actions"><button class="button" type="button" data-branch-end="${terminal.action}">${screenout ? "結束問卷" : "確認並送出"} <i data-lucide="${screenout ? "arrow-right" : "send"}"></i></button></div>
     </section>`;
   }
 
@@ -274,14 +270,14 @@
       submit.disabled = !unlocked || Boolean(flow.terminal || flow.blocked);
     }
     updateProgress();
-    window.lucide?.createIcons();
+    window.HCCCR.refreshIcons();
 
     if (!scrollFrom) return;
     const sourceIndex = flow.visibleIds.indexOf(scrollFrom);
     const target = flow.terminal
       ? root.querySelector("[data-branch-terminal]")
       : root.querySelector(`[data-form-node="${CSS.escape(flow.visibleIds[sourceIndex + 1] || "")}"]`);
-    if (target) window.setTimeout(() => target.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }), 100);
+    if (target) window.setTimeout(() => target.scrollIntoView({ behavior: window.HCCCR.scrollBehavior(), block: "center" }), 100);
   }
 
   function validate() {
@@ -296,11 +292,15 @@
       const message = question.querySelector("[data-field-error]");
       const invalid = field.required && empty;
       question.classList.toggle("has-error", invalid);
-      message.textContent = invalid ? "這是必填問題。" : "";
+      message.textContent = invalid ? "這題需要回答" : "";
+      question.querySelectorAll("input, textarea").forEach((control) => {
+        if (invalid) control.setAttribute("aria-invalid", "true");
+        else control.removeAttribute("aria-invalid");
+      });
       if (invalid && !firstInvalid) firstInvalid = question;
     });
     if (firstInvalid) {
-      firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+      firstInvalid.scrollIntoView({ behavior: window.HCCCR.scrollBehavior(), block: "center" });
       firstInvalid.querySelector("input, textarea")?.focus({ preventScroll: true });
       return null;
     }
@@ -313,7 +313,9 @@
       const answer = getAnswer(field);
       return Array.isArray(answer) ? answer.length > 0 : Boolean(answer);
     }).length;
-    root.querySelector("[data-progress]").style.width = `${visibleFields.length ? Math.round((completed / visibleFields.length) * 100) : 0}%`;
+    const percent = visibleFields.length ? Math.round((completed / visibleFields.length) * 100) : 0;
+    root.querySelector("[data-progress]").style.width = `${percent}%`;
+    root.querySelector("[data-progressbar]").setAttribute("aria-valuenow", String(percent));
   }
 
   function referenceCode(date, id) {
@@ -322,9 +324,10 @@
   }
 
   function finishScreenout() {
-    root.innerHTML = `<section class="success-panel"><span class="success-panel__icon"><i data-lucide="check"></i></span><h2>本次填答已結束</h2><p>你的回答沒有送出，也不會納入這份問卷的統計。</p><div><a class="button" href="${window.HCCCR.appUrl("/surveys")}">返回調查中心 <i data-lucide="arrow-right"></i></a></div></section>`;
-    window.lucide?.createIcons();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    root.innerHTML = `<section class="success-panel"><span class="icon-bubble icon-bubble--large"><i data-lucide="check"></i></span><h1 tabindex="-1">本次填答已結束</h1><p>你的回答沒有送出，也不會納入統計。</p><a class="button" href="${window.HCCCR.appUrl("/surveys")}">看看其他調查 <i data-lucide="arrow-right"></i></a></section>`;
+    window.HCCCR.refreshIcons();
+    window.scrollTo({ top: 0, behavior: window.HCCCR.scrollBehavior() });
+    root.querySelector("h1")?.focus({ preventScroll: true });
   }
 
   async function submitResponse(trigger) {
@@ -337,14 +340,15 @@
     trigger.textContent = "正在送出…";
     try {
       const saved = await window.HCCCR_DATA.saveSubmission({ form_id: form.id, agreed_terms: true, answers, started_at: startedAt, submitted_at: submittedAt.toISOString(), duration_seconds: Math.max(1, Math.round((submittedAt - new Date(startedAt)) / 1000)), access_password: accessPassword });
-      root.innerHTML = `<section class="success-panel"><span class="success-panel__icon"><i data-lucide="check"></i></span><h2>回答已送出</h2><p>謝謝你分享真實經驗。請記下回應識別碼，以便日後提出資料權利申請。</p><span class="reference-code">${referenceCode(submittedAt, saved.id)}</span><div><a class="button" href="${window.HCCCR.appUrl("/surveys")}">返回調查中心 <i data-lucide="arrow-right"></i></a></div></section>`;
-      window.lucide?.createIcons();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      root.innerHTML = `<section class="success-panel"><span class="icon-bubble icon-bubble--large"><i data-lucide="check"></i></span><h1 tabindex="-1">謝謝，回答已送出</h1><p>記下識別碼，之後可以用來申請查閱或刪除這份回答。</p><span class="reference-code">${referenceCode(submittedAt, saved.id)}</span><a class="button" href="${window.HCCCR.appUrl("/surveys")}">看看其他調查 <i data-lucide="arrow-right"></i></a></section>`;
+      window.HCCCR.refreshIcons();
+      window.scrollTo({ top: 0, behavior: window.HCCCR.scrollBehavior() });
+    root.querySelector("h1")?.focus({ preventScroll: true });
     } catch (error) {
       trigger.disabled = false;
       trigger.innerHTML = originalMarkup;
       window.HCCCR.showToast("送出失敗，請檢查網路後再試一次。", "error");
-      window.lucide?.createIcons();
+      window.HCCCR.refreshIcons();
       console.error(error);
     }
   }
@@ -364,9 +368,10 @@
         passwordVerified = true;
         form = verifiedForm;
         render();
-        root.querySelector("[data-consent-card]").scrollIntoView({ behavior: "smooth", block: "center" });
+        root.querySelector("[data-consent-card]").scrollIntoView({ behavior: window.HCCCR.scrollBehavior(), block: "center" });
       } catch (verificationError) {
         error.textContent = "活動密碼不正確，請重新輸入。";
+        passwordForm.password.setAttribute("aria-invalid", "true");
         passwordForm.password.select();
         submit.disabled = false;
       }
@@ -401,8 +406,8 @@
 
   try {
     if (adminPrint && !await window.HCCCR_DATA.getAdminSession()) {
-      root.innerHTML = `<section class="success-panel"><span class="success-panel__icon success-panel__icon--danger"><i data-lucide="shield-x"></i></span><h2>僅限管理員列印</h2><p>請先登入管理後台，再從表單建構器開啟空白問卷列印。</p><a class="button button--secondary" href="${window.HCCCR.appUrl("/admin/")}">前往管理後台</a></section>`;
-      window.lucide?.createIcons();
+      root.innerHTML = `<section class="success-panel"><span class="icon-bubble icon-bubble--large icon-bubble--red"><i data-lucide="shield-x"></i></span><h1>請先登入管理後台</h1><p>空白問卷只開放管理員列印。</p><a class="button button--secondary" href="${window.HCCCR.appUrl("/admin/")}">前往管理後台</a></section>`;
+      window.HCCCR.refreshIcons();
       return;
     }
     if (adminPrint) passwordVerified = true;
@@ -412,8 +417,8 @@
     const unavailable = !form.is_open || (form.start_date && new Date(form.start_date).getTime() > now) || (form.end_date && new Date(form.end_date).getTime() < now);
     updateSurveySeo({ indexable: form.visibility === "public" && !unavailable && !adminPrint });
     if (unavailable && !adminPrint) {
-      root.innerHTML = `<section class="success-panel"><span class="success-panel__icon success-panel__icon--blue"><i data-lucide="calendar-x"></i></span><h2>目前無法填寫</h2><p>此調查尚未開始、已截止或暫停開放。</p><a class="button button--secondary" href="${window.HCCCR.appUrl("/surveys")}">返回調查中心</a></section>`;
-      window.lucide?.createIcons();
+      root.innerHTML = `<section class="success-panel"><span class="icon-bubble icon-bubble--large icon-bubble--yellow"><i data-lucide="calendar-x"></i></span><h1>這份調查目前沒有開放</h1><p>可能尚未開始、已截止或暫停中。</p><a class="button" href="${window.HCCCR.appUrl("/surveys")}">看看其他調查</a></section>`;
+      window.HCCCR.refreshIcons();
       return;
     }
     render();
@@ -422,8 +427,8 @@
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => window.print()));
     }
   } catch (error) {
-    root.innerHTML = `<section class="success-panel"><span class="success-panel__icon success-panel__icon--danger"><i data-lucide="file-question"></i></span><h2>找不到這份調查</h2><p>網址可能有誤，或調查已經移除。</p><a class="button button--secondary" href="${window.HCCCR.appUrl("/surveys")}">查看其他調查</a></section>`;
-    window.lucide?.createIcons();
+    root.innerHTML = `<section class="success-panel"><span class="icon-bubble icon-bubble--large icon-bubble--red"><i data-lucide="file-question"></i></span><h1>${identifier ? "找不到這份調查" : "找不到這個頁面"}</h1><p>網址可能有誤，或內容已經移除。</p><a class="button" href="${window.HCCCR.appUrl("/surveys")}">看看其他調查</a><a class="text-link" href="${window.HCCCR.appUrl("/")}">回首頁</a></section>`;
+    window.HCCCR.refreshIcons();
     console.error(error);
   }
 })();

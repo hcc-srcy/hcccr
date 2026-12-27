@@ -10,6 +10,7 @@
   const panels = document.querySelector("[data-content-panels]");
   let activeGroup = groups[0] || "";
   let dirty = false;
+  let baseline = {};
 
   function escape(value) {
     return window.HCCCR.escapeHtml(String(value ?? ""));
@@ -20,29 +21,25 @@
   }
 
   function render(content) {
-    tabs.innerHTML = groups.map((group, index) => `<button type="button" role="tab" data-content-tab="${escape(group)}" aria-selected="${index === 0}">${escape(group)}</button>`).join("");
+    tabs.innerHTML = groups.map((group, index) => `<button type="button" role="tab" id="content-tab-${index}" aria-controls="content-panel-${index}" data-content-tab="${escape(group)}" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${escape(group)}</button>`).join("");
     panels.innerHTML = groups.map((group, index) => {
       const groupFields = fields.filter((field) => field.group === group);
-      return `<section class="panel content-panel" data-content-panel="${escape(group)}" ${index === 0 ? "" : "hidden"}><div class="panel__header"><h3>${escape(group)}</h3><span class="tag">${groupFields.length} 個欄位</span></div><div class="panel__body content-editor-grid">${groupFields.map((field) => {
+      return `<section class="panel content-panel" id="content-panel-${index}" role="tabpanel" aria-labelledby="content-tab-${index}" data-content-panel="${escape(group)}" ${index === 0 ? "" : "hidden"}><div class="panel__header"><h3>${escape(group)}</h3><span class="tag">${groupFields.length} 個欄位</span></div><div class="panel__body content-editor-grid">${groupFields.map((field) => {
         const id = fieldId(field.key);
         const value = normalize(content[field.key] ?? field.defaultValue);
         const rows = field.rows || (String(value).length > 100 ? 3 : 2);
         return `<div class="content-editor-field"><label class="form-label" for="${id}">${escape(field.label)}</label><div class="content-editor-control"><textarea class="form-control" id="${id}" name="${escape(field.key)}" rows="${rows}" maxlength="12000">${escape(value)}</textarea><button class="icon-button" type="button" data-reset-content="${escape(field.key)}" title="恢復預設文字"><i data-lucide="rotate-ccw"></i><span class="sr-only">恢復${escape(field.label)}預設文字</span></button></div></div>`;
       }).join("")}</div></section>`;
     }).join("");
-    window.lucide?.createIcons();
+    window.HCCCR.refreshIcons();
   }
 
   function showGroup(group) {
     activeGroup = group;
-    tabs.querySelectorAll("[data-content-tab]").forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.contentTab === group)));
     panels.querySelectorAll("[data-content-panel]").forEach((panel) => { panel.hidden = panel.dataset.contentPanel !== group; });
   }
 
-  tabs.addEventListener("click", (event) => {
-    const tab = event.target.closest("[data-content-tab]");
-    if (tab) showGroup(tab.dataset.contentTab);
-  });
+  window.HCCCR.bindTabs(tabs, (tab) => showGroup(tab.dataset.contentTab));
   panels.addEventListener("click", (event) => {
     const button = event.target.closest("[data-reset-content]");
     if (!button) return;
@@ -66,7 +63,10 @@
         const proposals = JSON.parse(content["proposals.items_json"]);
         if (!Array.isArray(proposals)) throw new Error("提案資料必須是 JSON 陣列");
       }
-      await window.HCCCR_DATA.saveSiteContent(content);
+      // 只寫入這次改過的欄位，未編輯的文字才能繼續跟著網站預設更新。
+      const changed = Object.fromEntries(Object.entries(content).filter(([key, value]) => value !== baseline[key]));
+      if (Object.keys(changed).length) await window.HCCCR_DATA.saveSiteContent(changed);
+      baseline = content;
       dirty = false;
       window.HCCCR.showToast("網站內容已儲存。");
     } catch (error) {
@@ -79,10 +79,12 @@
 
   try {
     const stored = await window.HCCCR_DATA.getSiteContent();
-    render({ ...defaults, ...Object.fromEntries(Object.entries(stored).map(([key, value]) => [key, normalize(value)])) });
+    baseline = window.HCCCR_CONTENT_RESOLVE(stored);
+    render(baseline);
     showGroup(activeGroup);
   } catch (error) {
     console.error(error);
+    baseline = { ...defaults };
     render(defaults);
     window.HCCCR.showToast("無法載入正式內容，目前顯示預設文字。", "error");
   }

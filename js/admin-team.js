@@ -8,6 +8,17 @@
 
   let members = [];
   let editingId = "";
+  let isDirty = false;
+  const memberDialog = window.HCCCR.createDialog(dialog, document.querySelector("[data-add-member]"));
+
+  function setDirty(value) {
+    isDirty = value;
+    render();
+  }
+
+  window.addEventListener("beforeunload", (event) => {
+    if (isDirty) event.preventDefault();
+  });
 
   function escape(value) {
     return window.HCCCR.escapeHtml(String(value || ""));
@@ -35,15 +46,16 @@
             <div class="team-editor__avatar">${member.photo_url ? `<img src="${escape(member.photo_url)}" alt="">` : '<i data-lucide="user-round"></i>'}</div>
             <div class="team-editor__info"><strong>${escape(member.name)}</strong><small>${escape(member.role || "")}${member.focus ? ` · ${escape(member.focus)}` : ""}</small></div>
             <div class="team-editor__actions">
-              <button class="icon-button" type="button" data-move-member="${escape(member.id)}" data-direction="up" ${index === 0 ? "disabled" : ""} title="上移"><i data-lucide="chevron-up"></i><span class="sr-only">上移</span></button>
-              <button class="icon-button" type="button" data-move-member="${escape(member.id)}" data-direction="down" ${index === members.length - 1 ? "disabled" : ""} title="下移"><i data-lucide="chevron-down"></i><span class="sr-only">下移</span></button>
-              <button class="icon-button" type="button" data-edit-member="${escape(member.id)}" title="編輯"><i data-lucide="pencil"></i><span class="sr-only">編輯</span></button>
-              <button class="icon-button" type="button" data-remove-member="${escape(member.id)}" title="刪除"><i data-lucide="trash-2"></i><span class="sr-only">刪除</span></button>
+              <button class="icon-button" type="button" data-move-member="${escape(member.id)}" data-direction="up" ${index === 0 ? "disabled" : ""} title="上移"><i data-lucide="chevron-up"></i><span class="sr-only">上移${escape(member.name)}</span></button>
+              <button class="icon-button" type="button" data-move-member="${escape(member.id)}" data-direction="down" ${index === members.length - 1 ? "disabled" : ""} title="下移"><i data-lucide="chevron-down"></i><span class="sr-only">下移${escape(member.name)}</span></button>
+              <button class="icon-button" type="button" data-edit-member="${escape(member.id)}" title="編輯"><i data-lucide="pencil"></i><span class="sr-only">編輯${escape(member.name)}</span></button>
+              <button class="icon-button" type="button" data-remove-member="${escape(member.id)}" title="刪除"><i data-lucide="trash-2"></i><span class="sr-only">刪除${escape(member.name)}</span></button>
             </div>
-          </li>`).join("")}</ul>
-        <div class="team-editor__save"><button class="button button--small" type="button" data-save-team><i data-lucide="save"></i> 儲存名單</button></div>`
-      : `<p class="empty-state">目前沒有任何代表，點右上角「新增代表」開始建立名單。</p>`;
-    window.lucide?.createIcons();
+          </li>`).join("")}</ul>`
+      : '<p class="empty-state">還沒有代表</p>';
+    // 名單清空後仍要能儲存，刪除最後一位代表才會生效。
+    if (members.length || isDirty) editor.insertAdjacentHTML("beforeend", `<div class="team-editor__save">${isDirty ? '<span class="tag tag--warning" role="status"><i data-lucide="alert-circle"></i> 尚未儲存</span>' : ""}<button class="button button--small" type="button" data-save-team><i data-lucide="save"></i> 儲存名單</button></div>`);
+    window.HCCCR.refreshIcons();
   }
 
   function openDialog(member) {
@@ -60,8 +72,7 @@
       form.elements.photo_url.value = member.photo_url || "";
     }
     updatePhotoPreview(form.elements.photo_url.value);
-    dialog.hidden = false;
-    form.elements.name.focus();
+    memberDialog.open(form.elements.name);
   }
 
   function updatePhotoPreview(url) {
@@ -69,11 +80,11 @@
     const removeButton = dialog.querySelector("[data-photo-remove]");
     preview.innerHTML = url ? `<img src="${escape(url)}" alt="">` : '<i data-lucide="user-round"></i>';
     removeButton.hidden = !url;
-    window.lucide?.createIcons();
+    window.HCCCR.refreshIcons();
   }
 
   function closeDialog() {
-    dialog.hidden = true;
+    memberDialog.close();
     editingId = "";
   }
 
@@ -92,7 +103,7 @@
       const member = members.find((item) => item.id === removeButton.dataset.removeMember);
       if (member && window.confirm(`確定要刪除「${member.name}」嗎？`)) {
         members = members.filter((item) => item.id !== member.id);
-        render();
+        setDirty(true);
       }
       return;
     }
@@ -102,7 +113,7 @@
       const swapWith = moveButton.dataset.direction === "up" ? index - 1 : index + 1;
       if (swapWith < 0 || swapWith >= members.length) return;
       [members[index], members[swapWith]] = [members[swapWith], members[index]];
-      render();
+      setDirty(true);
       return;
     }
     if (event.target.closest("[data-save-team]")) {
@@ -110,6 +121,7 @@
       button.disabled = true;
       try {
         await persist();
+        setDirty(false);
         window.HCCCR.showToast("代表名單已儲存。");
       } catch (error) {
         console.error(error);
@@ -122,7 +134,6 @@
 
   document.querySelector("[data-add-member]").addEventListener("click", () => openDialog(null));
   document.querySelectorAll("[data-close-member]").forEach((button) => button.addEventListener("click", closeDialog));
-  dialog.addEventListener("click", (event) => { if (event.target === dialog) closeDialog(); });
 
   const photoInput = dialog.querySelector("[data-photo-input]");
   const photoError = dialog.querySelector("[data-photo-error]");
@@ -172,8 +183,8 @@
     } else {
       members = [...members, { id: uid(), ...payload }];
     }
+    setDirty(true);
     closeDialog();
-    render();
   });
 
   (async function load() {

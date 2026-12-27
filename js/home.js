@@ -1,74 +1,50 @@
 (function () {
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  function escape(value) {
-    return window.HCCCR.escapeHtml(String(value || ""));
-  }
+  const { surveyCard, memberCard, isSurveyActive, parseList } = window.HCCCR_TEMPLATES;
+  const { appUrl, getSurveyHref, refreshIcons, scrollBehavior } = window.HCCCR;
+  const reduceMotion = scrollBehavior() === "auto";
 
   // ---- 進行中的議題調查 ----
   (async function loadSurveys() {
     const list = document.querySelector("[data-home-surveys]");
     if (!list) return;
     try {
-      const forms = (await window.HCCCR_DATA.getForms()).filter((form) => form.is_open).slice(0, 2);
-      if (!forms.length) {
-        list.innerHTML = '<p class="empty-state">目前沒有開放中的議題調查。</p>';
-        return;
-      }
-      list.innerHTML = forms.map((form, index) => `
-        <article class="survey-card">
-          <span class="survey-card__index" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span>
-          <div class="survey-card__meta">
-            <span class="tag tag--accent">${escape(form.category)}</span>
-            ${form.visibility === "public_password" ? '<span class="tag"><i data-lucide="lock-keyhole"></i> 活動密碼</span>' : ""}
-          </div>
-          <h3>${escape(form.title)}</h3>
-          <p>${escape(form.description)}</p>
-          <div class="survey-card__footer">
-            <span><i data-lucide="clock-3"></i> 約 ${form.estimated_minutes} 分鐘</span>
-            <a class="text-link" href="${window.HCCCR.getSurveyHref(form)}">開始填答 <i data-lucide="arrow-right"></i></a>
-          </div>
-        </article>
-      `).join("");
-      window.lucide?.createIcons();
+      const forms = (await window.HCCCR_DATA.getForms()).filter((form) => isSurveyActive(form)).slice(0, 2);
+      list.innerHTML = forms.length
+        ? forms.map((form) => surveyCard(form, { href: getSurveyHref(form) })).join("")
+        : `<p class="empty-state">目前沒有開放中的調查，<a href="${appUrl("/contact")}">告訴我們你在意的議題</a>。</p>`;
+      refreshIcons();
     } catch (error) {
-      list.innerHTML = '<p class="empty-state">目前無法載入調查，請稍後再試。</p>';
+      if (!list.querySelector("article")) list.innerHTML = '<p class="empty-state">目前無法載入調查，請稍後再試。</p>';
       console.error(error);
     }
   })();
 
-  // ---- 即時成果統計（開放中調查 / 累積回應）----
-  (async function loadStats() {
-    const grid = document.querySelector("[data-stats-grid]");
-    if (!grid) return;
-    try {
-      const stats = await window.HCCCR_DATA.getPublicImpactStats();
-      grid.querySelectorAll("[data-stat]").forEach((node) => {
-        const value = Number(stats[node.dataset.stat] || 0);
-        node.dataset.countTo = String(value);
-        animateCount(node);
-      });
-    } catch (error) {
-      console.warn("Unable to load impact stats", error);
-    }
-  })();
-
-  function animateCount(node) {
-    const target = Number(node.dataset.countTo || 0);
+  // ---- 即時成果 ----
+  function animateCount(node, target) {
     if (reduceMotion || !target) {
       node.textContent = target.toLocaleString("zh-Hant-TW");
       return;
     }
-    const duration = 900;
     const start = performance.now();
-    function tick(now) {
-      const progress = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      node.textContent = Math.round(target * eased).toLocaleString("zh-Hant-TW");
+    const tick = (now) => {
+      const progress = Math.min(1, (now - start) / 900);
+      node.textContent = Math.round(target * (1 - (1 - progress) ** 3)).toLocaleString("zh-Hant-TW");
       if (progress < 1) requestAnimationFrame(tick);
-    }
+    };
     requestAnimationFrame(tick);
   }
+
+  (async function loadStats() {
+    const grid = document.querySelector("[data-stats-grid]");
+    if (!grid) return;
+    try {
+      const [stats, stored] = await Promise.all([window.HCCCR_DATA.getPublicImpactStats(), window.HCCCR_DATA.getSiteContent()]);
+      const values = { ...stats, proposals: parseList(window.HCCCR_CONTENT_RESOLVE(stored)["proposals.items_json"]).length };
+      grid.querySelectorAll("[data-stat]").forEach((node) => animateCount(node, Number(values[node.dataset.stat] || 0)));
+    } catch (error) {
+      console.warn("Unable to load impact stats", error);
+    }
+  })();
 
   // ---- 團隊預覽 ----
   (async function loadTeamPreview() {
@@ -76,21 +52,11 @@
     const grid = document.querySelector("[data-team-preview-grid]");
     if (!section || !grid) return;
     try {
-      const content = await window.HCCCR_DATA.getSiteContent();
-      const members = JSON.parse(content["team.members_json"] || "[]");
-      if (!Array.isArray(members) || !members.length) return;
-      grid.innerHTML = members.slice(0, 3).map((member) => `
-        <a class="team-card team-card--link" href="${window.HCCCR.appUrl(`/team-member.html?id=${encodeURIComponent(member.id)}`)}">
-          <div class="team-card__avatar">${member.photo_url ? `<img src="${escape(member.photo_url)}" alt="${escape(member.name)}">` : '<i data-lucide="user-round"></i>'}</div>
-          <h3>${escape(member.name)}</h3>
-          ${member.role ? `<p class="team-card__role">${escape(member.role)}</p>` : ""}
-          ${member.focus ? `<div class="team-card__focus"><span class="tag tag--accent">${escape(member.focus.split(/[,，、]/)[0].trim())}</span></div>` : ""}
-          ${member.bio ? `<p>${escape(member.bio)}</p>` : ""}
-          <span class="team-card__more">查看完整介紹 <i data-lucide="arrow-right"></i></span>
-        </a>
-      `).join("");
+      const members = parseList((await window.HCCCR_DATA.getSiteContent())["team.members_json"]);
+      if (!members.length) return;
+      grid.innerHTML = members.slice(0, 3).map((member) => memberCard(member, { href: appUrl(`/team-member.html?id=${encodeURIComponent(member.id)}`) })).join("");
       section.hidden = false;
-      window.lucide?.createIcons();
+      refreshIcons();
     } catch (error) {
       console.warn("Unable to load team preview", error);
     }
@@ -105,20 +71,20 @@
         entry.target.classList.add("is-revealed");
         observer.unobserve(entry.target);
       });
-    }, { threshold: 0.15, rootMargin: "0px 0px -60px 0px" });
+    }, { rootMargin: "0px 0px -60px 0px" });
     revealNodes.forEach((node) => observer.observe(node));
-  } else {
-    revealNodes.forEach((node) => node.classList.add("is-revealed"));
+    document.documentElement.classList.add("reveal-ready");
   }
 
-  // ---- 回到頂端按鈕 ----
+  // ---- 回到頂端 ----
   const backToTop = document.querySelector("[data-back-to-top]");
   if (backToTop) {
     const toggleVisibility = () => { backToTop.hidden = window.scrollY < 640; };
     toggleVisibility();
     window.addEventListener("scroll", toggleVisibility, { passive: true });
     backToTop.addEventListener("click", () => {
-      window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      window.scrollTo({ top: 0, behavior: scrollBehavior() });
+      document.querySelector("#main").focus({ preventScroll: true });
     });
   }
 })();

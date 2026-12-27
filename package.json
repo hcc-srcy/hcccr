@@ -6,11 +6,14 @@
   "scripts": {
     "build:pages": "node scripts/build-github-pages.js",
     "dev": "wrangler pages dev . --port 8788",
+    "sync:layout": "node scripts/sync-layout.js",
+    "check:layout": "node scripts/sync-layout.js --check",
     "test": "playwright test",
     "validate:html": "html-validate index.html surveys.html survey-detail.html contact.html terms.html team.html team-member.html rights.html proposals.html message-thread.html admin/*.html"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",
+    "axe-core": "4.14.1",
     "html-validate": "9.7.1",
     "wrangler": "4.124.0"
   }
