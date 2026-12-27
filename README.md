@@ -22,7 +22,8 @@
 - 類似 Google 表單的區段與條件式跳轉，支援前往指定區段、結束不計入與確認後直接送出。
 - 填答前隱私告知與同意門檻；只驗證、保存實際可到達路徑上的答案。
 - 公開聯絡表單及具權杖的雙向對話頁面。
-- canonical、Open Graph、Twitter Card、JSON-LD、sitemap、RSS 與明確的索引邊界。
+- canonical、Open Graph、Twitter Card、JSON-LD、sitemap、RSS、`llms.txt` 與明確的索引邊界。
+- 所有頁面（含後台）以 WCAG 2.1 A／AA 自動檢測把關，支援鍵盤操作與減少動態效果。
 
 ### 管理後台
 
@@ -49,7 +50,7 @@
 | 圖示 | Lucide |
 | 郵件 | Resend SMTP，供 Supabase Auth 寄送 Magic Link |
 | 部署 | GitHub Actions、GitHub Pages、自訂網域 |
-| 測試 | HTML Validate、Playwright（桌機與手機） |
+| 測試 | HTML Validate、Playwright（桌機與手機）、axe-core 無障礙檢測 |
 
 前端資料存取統一經過 [`js/data-service.js`](js/data-service.js)：設定 Supabase 時使用正式資料庫，未設定時切換至瀏覽器 `sessionStorage` 示範模式。
 
@@ -77,6 +78,8 @@ npm run dev
 | 指令 | 用途 |
 | --- | --- |
 | `npm run dev` | 於 `127.0.0.1:8788` 啟動本機網站 |
+| `npm run sync:layout` | 將共用頁首、頁尾、側欄與 SEO 資料寫回各 HTML 與 `llms.txt` |
+| `npm run check:layout` | 檢查各頁是否與共用版型一致 |
 | `npm run validate:html` | 驗證所有公開頁與後台 HTML |
 | `npm test -- --workers=1` | 執行桌機與手機 Playwright 測試 |
 | `npm run build:pages` | 產生 GitHub Pages 成品至 `.site/` |
@@ -212,9 +215,10 @@ Resend API Key 只存放於 Supabase SMTP 設定。
 1. 使用 Node.js 20 執行 `npm run build:pages`。
 2. 將公開 Supabase 設定與網址設定注入 `.site/js/env.js`。
 3. 依部署網址重寫資源路徑、canonical、Open Graph 與 JSON-LD URL。
-4. 為公開列表中的問卷產生 `.site/surveys/{slug}/index.html`，在 JavaScript 執行前即提供問卷專屬標題、摘要、canonical、社群 metadata 與 JSON-LD。
-5. 產生 `robots.txt`、`sitemap.xml`、`feed.xml`、`404.html` 與 `.nojekyll`。
-6. 將 `.site/` 部署至 GitHub Pages。
+4. 將資料庫中的公開網站文字、問卷列表、統計與提案寫入靜態 HTML，並更新 JSON-LD 與 `llms.txt`；代表姓名與照片不會預先寫入。
+5. 為公開列表中的問卷產生 `.site/surveys/{slug}/index.html`，在 JavaScript 執行前即提供問卷專屬標題、摘要、canonical、社群 metadata 與 JSON-LD。
+6. 產生 `robots.txt`、`sitemap.xml`、`feed.xml`、`404.html` 與 `.nojekyll`。
+7. 將 `.site/` 部署至 GitHub Pages。
 
 Repository **Settings → Secrets and variables → Actions → Variables** 需要設定：
 
@@ -227,7 +231,7 @@ Repository **Settings → Secrets and variables → Actions → Variables** 需�
 
 沒有自訂網域時，將 `PAGES_CUSTOM_DOMAIN` 留空，`PAGES_BASE_PATH` 設為 `/hcccr`，正式網址即為 `https://hcc-srcy.github.io/hcccr/`。
 
-建置時若 Supabase 暫時無法連線，仍會產生有效的靜態 sitemap 與 RSS，不會讓部署失敗。只有目前開放的 `public` 問卷會標示為可索引並加入 sitemap 與 RSS；新增問卷或變更公開狀態後，需重新執行 Pages workflow，更新其靜態入口與搜尋引擎檔案。
+建置時若 Supabase 暫時無法連線，仍會產生有效的靜態 sitemap 與 RSS，不會讓部署失敗。只有目前開放的 `public` 問卷會標示為可索引並加入 sitemap 與 RSS；新增問卷、變更公開狀態或修改網站內容後，訪客會立即看到新內容；搜尋引擎與 AI 讀取的靜態版本則需重新執行 Pages workflow 才會更新。
 
 ### 自訂網域
 
@@ -251,13 +255,16 @@ Repository **Settings → Secrets and variables → Actions → Variables** 需�
 
 [`_redirects`](_redirects) 負責漂亮網址重寫，[`_headers`](_headers) 提供安全標頭、快取與禁止索引規則。
 
-## SEO 與索引規則
+## SEO、GEO 與索引規則
 
 - 公開靜態頁提供 canonical、Open Graph、Twitter Card、JSON-LD 與 RSS 自動探索。
 - GitHub Pages 會為公開列表中的問卷產生 `/surveys/{slug}/` 靜態入口；原始 HTML 已包含問卷專屬 metadata 與不依賴 JavaScript 的公開摘要。
 - 只有目前開放的 `public` 問卷入口使用 `index`；其他動態或相容入口預設 `noindex`。
 - `public_password`、`unlisted`、未開始、已截止與暫停問卷不加入 sitemap 或 RSS。
 - 後台、個別回應、代表個人頁、含權杖的聯絡對話與列印頁不得被索引。
+- 主要關鍵字為「兒少代表」「新竹縣兒少代表」「新竹縣兒少」，頁面標題、描述與結構化資料集中於 `scripts/site-layout.js` 管理。
+- `llms.txt` 以純文字整理網站定位、主要頁面、開放中的調查、提案與常見問題，供 AI 搜尋理解與引用。
+- 代表名單只在瀏覽器端載入，不寫入靜態 HTML、`llms.txt` 或結構化資料。
 - 網站不因 SEO 加入 Google Analytics、廣告像素或跨站追蹤器。
 
 ## 專案結構
@@ -274,6 +281,7 @@ Repository **Settings → Secrets and variables → Actions → Variables** 需�
 ├── contact.html              # 公開聯絡表單
 ├── message-thread.html       # 具權杖的雙向對話
 ├── terms.html                # 網頁版隱私條款
+├── llms.txt                  # 供 AI 搜尋引用的網站摘要（自動產生）
 ├── admin/                    # 登入、問卷、分析、收件匣與內容管理
 ├── assets/                   # Logo、WebP 主視覺與社群預覽圖
 ├── css/
@@ -286,10 +294,16 @@ Repository **Settings → Secrets and variables → Actions → Variables** 需�
 │   ├── env.js                # 本機公開環境設定
 │   ├── config.js             # 網址與部署路徑設定
 │   ├── data.js               # 示範問卷與回應
+│   ├── content-config.js     # 網站文字欄位與預設值
+│   ├── templates.js          # 瀏覽器與建置腳本共用的卡片模板
+│   ├── common.js             # 選單、分頁、對話框等共用行為
 │   ├── data-service.js       # Supabase／示範模式資料介面
 │   └── ...                   # 各頁互動程式
 ├── supabase/schema.sql       # 資料表、RLS、RPC 與 Storage 政策
-├── scripts/build-github-pages.js
+├── scripts/
+│   ├── site-layout.js        # 共用版型、頁面 metadata 與 JSON-LD 的唯一來源
+│   ├── sync-layout.js        # 將共用版型寫回各 HTML
+│   └── build-github-pages.js # 產生部署成品
 ├── tests/site.spec.js
 ├── .github/workflows/pages.yml
 ├── AGENTS.md                 # AI 開發與協作規範
@@ -303,6 +317,7 @@ Repository **Settings → Secrets and variables → Actions → Variables** 需�
 ```bash
 git fetch origin
 git pull --ff-only origin main
+npm run check:layout
 npm run validate:html
 npm run build:pages
 npm test -- --workers=1
