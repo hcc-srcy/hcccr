@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { ORIGIN: sourceOrigin, PAGES, templates, defaultContent, resolveContent, siteNodes, serializeJsonLd, replaceRegion, renderPage, renderLlms } = require("./site-layout");
 
 const root = path.resolve(__dirname, "..");
 const output = path.join(root, ".site");
@@ -12,7 +13,6 @@ const basePath = configuredBase === "/" ? "" : `/${configuredBase.replace(/^\/+|
 const customDomain = String(process.env.PAGES_CUSTOM_DOMAIN || "").trim().toLowerCase();
 const supabaseUrl = String(process.env.HCCCR_SUPABASE_URL || "").trim();
 const supabaseAnonKey = String(process.env.HCCCR_SUPABASE_ANON_KEY || "").trim();
-const sourceOrigin = "https://hcccr.bond";
 const publicOrigin = customDomain ? `https://${customDomain}` : `https://${repositoryOwner}.github.io${basePath}`;
 const entries = [
   "admin",
@@ -28,6 +28,7 @@ const entries = [
   "favicon.png",
   "index.html",
   "LICENSE",
+  "llms.txt",
   "message-thread.html",
   "proposals.html",
   "rights.html",
@@ -81,42 +82,74 @@ function walkForUnresolved(directory, unresolved) {
 }
 
 function isCurrentlyPublic(form) {
-  const now = Date.now();
-  return form?.visibility === "public"
-    && form.is_open === true
-    && (!form.start_date || new Date(form.start_date).getTime() <= now)
-    && (!form.end_date || new Date(form.end_date).getTime() >= now);
+  return form?.visibility === "public" && templates.isSurveyActive(form);
 }
 
-async function getListedSurveys() {
-  if (!supabaseUrl || !supabaseAnonKey) return [];
+// 任何一項讀取失敗都只退回靜態內容，不會讓部署失敗。
+async function readSupabase(label, pathname, options = {}) {
+  if (!supabaseUrl || !supabaseAnonKey) return null;
   try {
-    const response = await fetch(`${supabaseUrl.replace(/\/+$/, "")}/rest/v1/rpc/list_public_forms`, {
-      method: "POST",
+    const response = await fetch(`${supabaseUrl.replace(/\/+$/, "")}/rest/v1/${pathname}`, {
+      ...options,
       headers: {
         apikey: supabaseAnonKey,
         Authorization: `Bearer ${supabaseAnonKey}`,
         "Content-Type": "application/json",
       },
-      body: "{}",
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const forms = await response.json();
-    return Array.isArray(forms) ? forms : [];
+    return await response.json();
   } catch (error) {
-    console.warn(`Could not load listed surveys for prerendering: ${error.message}`);
-    return [];
+    console.warn(`Could not load ${label} for prerendering: ${error.message}`);
+    return null;
   }
 }
 
-function htmlEscape(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
+async function loadLiveData() {
+  const rpc = { method: "POST", body: "{}" };
+  const [forms, rows, stats] = await Promise.all([
+    readSupabase("listed surveys", "rpc/list_public_forms", rpc),
+    readSupabase("site content", "site_content?select=content_key,content_value"),
+    readSupabase("impact stats", "rpc/get_public_impact_stats", rpc),
+  ]);
+  const content = Array.isArray(rows)
+    ? resolveContent(Object.fromEntries(rows.map((row) => [row.content_key, row.content_value])))
+    : defaultContent;
+  const surveys = (Array.isArray(forms) ? forms : []).filter((form) => {
+    const valid = /^[a-z0-9-]+$/.test(String(form?.slug || ""));
+    if (!valid) console.warn(`Skipping survey with invalid slug: ${form?.slug || "(missing)"}`);
+    return valid;
+  });
+  return { surveys, content, stats, proposals: templates.parseList(content["proposals.items_json"]) };
+}
+
+// 把公開內容寫進 HTML，讓不執行 JavaScript 的搜尋與 AI 爬蟲也讀得到。
+// 代表名單刻意不預先產生：成員可能未成年，姓名不應進入搜尋快照。
+function prerenderPages({ surveys, content, stats, proposals }) {
+  const card = (form) => templates.surveyCard(form, { href: `/surveys/${form.slug}/` });
+  const active = surveys.filter((form) => templates.isSurveyActive(form));
+  const lists = {
+    "index.html": ["surveys", active.slice(0, 2).map(card)],
+    "surveys.html": ["surveys", surveys.map(card)],
+    "proposals.html": ["proposals", proposals.map(templates.proposalCard)],
+  };
+  const items = {
+    "surveys.html": surveys.filter(isCurrentlyPublic).map((form) => ({ name: form.title, url: `${sourceOrigin}/surveys/${form.slug}/` })),
+    "proposals.html": proposals.map((proposal) => ({ item: { "@type": "CreativeWork", name: proposal.title, description: proposal.summary, creativeWorkStatus: proposal.status } })),
+  };
+  for (const file of Object.keys(PAGES)) {
+    const target = path.join(output, file);
+    let html = renderPage(fs.readFileSync(target, "utf8"), file, { content, items: items[file] });
+    const [region, cards] = lists[file] || [];
+    if (cards?.length) html = replaceRegion(html, region, cards.join("\n"), file, "list");
+    if (file === "index.html") {
+      const values = { ...stats, proposals: proposals.length };
+      html = html.replace(/(data-stat="(\w+)">)[^<]*/g, (match, open, key) => (values[key] === undefined ? match : `${open}${Number(values[key])}`));
+    }
+    fs.writeFileSync(target, html);
+  }
+  fs.writeFileSync(path.join(output, "llms.txt"), renderLlms({ content, surveys: surveys.filter(isCurrentlyPublic), proposals }).replaceAll(sourceOrigin, publicOrigin));
 }
 
 function plainText(value, fallback = "") {
@@ -130,7 +163,7 @@ function surveyUrl(form) {
 function replaceMetaContent(html, attribute, key, content) {
   const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const expression = new RegExp(`(<meta\\s+[^>]*\\b${attribute}="${escapedKey}"[^>]*\\bcontent=")[^"]*("[^>]*>)`, "i");
-  return html.replace(expression, (match, before, after) => `${before}${htmlEscape(content)}${after}`);
+  return html.replace(expression, (match, before, after) => `${before}${templates.escapeHtml(content)}${after}`);
 }
 
 function createSurveyStructuredData(form, url, title, description) {
@@ -138,6 +171,7 @@ function createSurveyStructuredData(form, url, title, description) {
   return {
     "@context": "https://schema.org",
     "@graph": [
+      ...siteNodes(),
       {
         "@type": "WebPage",
         "@id": `${url}#webpage`,
@@ -166,15 +200,15 @@ function createSurveyStructuredData(form, url, title, description) {
 }
 
 function createSurveyFallback(form) {
-  const category = htmlEscape(form.category || "兒少議題");
-  const description = htmlEscape(plainText(form.description, "參與新竹縣兒少議題調查，讓真實經驗進入公共決策。"));
+  const category = templates.escapeHtml(form.category || "兒少議題");
+  const description = templates.escapeHtml(plainText(form.description, "參與新竹縣兒少議題調查，讓真實經驗進入公共決策。"));
   const status = form.visibility === "public_password"
     ? '<span class="tag tag--warning">需活動密碼</span>'
     : "";
   const endDate = form.end_date
-    ? `<span>截止日期：<time datetime="${htmlEscape(form.end_date)}">${htmlEscape(String(form.end_date).slice(0, 10))}</time></span>`
+    ? `<span><time datetime="${templates.escapeHtml(form.end_date)}">${templates.formatDate(form.end_date)}</time>截止</span>`
     : "";
-  return `<article class="survey-header-card" data-prerendered-survey><div class="meta-row"><span class="tag tag--accent">${category}</span>${status}</div><h1>${htmlEscape(form.title)}</h1><p>${description}</p>${endDate ? `<div class="survey-meta">${endDate}</div>` : ""}</article><p class="empty-state">正在載入完整問卷…</p>`;
+  return `<header class="survey-header-card" data-prerendered-survey><div class="meta-row"><span class="tag tag--accent">${category}</span>${status}</div><h1>${templates.escapeHtml(form.title)}</h1><p>${description}</p>${endDate ? `<div class="survey-meta">${endDate}</div>` : ""}</header><p class="empty-state">正在載入完整問卷…</p>`;
 }
 
 function createSurveyPage(template, form) {
@@ -182,10 +216,10 @@ function createSurveyPage(template, form) {
   const title = `${plainText(form.title)}｜新竹縣兒少諮詢代表`;
   const description = plainText(form.description, "參與新竹縣兒少議題調查，讓真實經驗進入公共決策。").slice(0, 160);
   const indexable = isCurrentlyPublic(form);
-  const structuredData = JSON.stringify(createSurveyStructuredData(form, url, title, description)).replaceAll("<", "\\u003c");
+  const structuredData = serializeJsonLd(createSurveyStructuredData(form, url, title, description)).replaceAll(sourceOrigin, publicOrigin);
   let html = template
-    .replace(/<title>[^<]*<\/title>/i, () => `<title>${htmlEscape(title)}</title>`)
-    .replace(/(<link\s+[^>]*rel="canonical"[^>]*href=")[^"]*("[^>]*>)/i, (match, before, after) => `${before}${htmlEscape(url)}${after}`)
+    .replace(/<title>[^<]*<\/title>/i, () => `<title>${templates.escapeHtml(title)}</title>`)
+    .replace(/(<link\s+[^>]*rel="canonical"[^>]*href=")[^"]*("[^>]*>)/i, (match, before, after) => `${before}${templates.escapeHtml(url)}${after}`)
     .replace(/(<script\s+type="application\/ld\+json"\s+data-seo-structured>)[\s\S]*?(<\/script>)/i, (match, before, after) => `${before}${structuredData}${after}`)
     .replace(/<div class="survey-layout__inner" data-survey-root>[\s\S]*?<\/div>/i, () => `<div class="survey-layout__inner" data-survey-root>${createSurveyFallback(form)}</div>`);
 
@@ -205,10 +239,6 @@ function prerenderSurveyPages(forms) {
   const template = fs.readFileSync(path.join(output, "survey-detail.html"), "utf8");
   let count = 0;
   for (const form of forms) {
-    if (!/^[a-z0-9-]+$/.test(String(form?.slug || ""))) {
-      console.warn(`Skipping survey with invalid slug: ${form?.slug || "(missing)"}`);
-      continue;
-    }
     const directory = path.join(output, "surveys", form.slug);
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(path.join(directory, "index.html"), createSurveyPage(template, form));
@@ -228,17 +258,9 @@ function xmlEscape(value) {
 }
 
 function createSitemap(forms) {
-  const staticUrls = [
-    "/",
-    "/surveys.html",
-    "/team.html",
-    "/rights.html",
-    "/proposals.html",
-    "/contact.html",
-    "/terms.html",
-  ].map((pathname) => ({
-    loc: `${publicOrigin}${pathname}`,
-  }));
+  const staticUrls = Object.values(PAGES)
+    .filter((page) => page.path && !page.robots)
+    .map((page) => ({ loc: `${publicOrigin}${page.path}` }));
   const surveyUrls = forms.map((form) => ({
     loc: surveyUrl(form),
     lastmod: form.updated_at ? String(form.updated_at).slice(0, 10) : "",
@@ -260,8 +282,8 @@ function createRss(forms) {
     const published = rssDate(form.updated_at || form.created_at);
     return `    <item>\n      <title>${xmlEscape(form.title)}</title>\n      <link>${xmlEscape(url)}</link>\n      <guid isPermaLink="true">${xmlEscape(url)}</guid>\n      <description>${xmlEscape(form.description || "參與新竹縣兒少議題調查。")}</description>${form.category ? `\n      <category>${xmlEscape(form.category)}</category>` : ""}${published ? `\n      <pubDate>${published}</pubDate>` : ""}\n    </item>`;
   }).join("\n");
-  const homepageItem = `    <item>\n      <title>新竹縣兒少諮詢代表｜竹縣兒少代表團官方網站</title>\n      <link>${publicOrigin}/</link>\n      <guid isPermaLink="true">${publicOrigin}/</guid>\n      <description>受新竹縣政府社會處指導的新竹縣兒少諮詢代表官方網站，提供兒少權益、兒童權利公約、議題調查、政策倡議與公共參與資訊。</description>\n    </item>`;
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n  <channel>\n    <title>新竹縣兒少諮詢代表｜議題調查更新</title>\n    <link>${publicOrigin}/</link>\n    <description>受新竹縣政府社會處指導的新竹縣兒少諮詢代表（竹縣兒少代表團），提供兒少權益、校園生活、公共參與、政策倡議與公開議題調查更新。</description>\n    <language>zh-TW</language>\n    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>\n    <ttl>1440</ttl>\n    <atom:link href="${publicOrigin}/feed.xml" rel="self" type="application/rss+xml"/>\n${surveyItems ? `${surveyItems}\n` : ""}${homepageItem}\n  </channel>\n</rss>\n`;
+  const homepageItem = `    <item>\n      <title>${xmlEscape(PAGES["index.html"].title)}</title>\n      <link>${publicOrigin}/</link>\n      <guid isPermaLink="true">${publicOrigin}/</guid>\n      <description>${xmlEscape(PAGES["index.html"].description)}</description>\n    </item>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n  <channel>\n    <title>新竹縣兒少代表｜議題調查更新</title>\n    <link>${publicOrigin}/</link>\n    <description>受新竹縣政府社會處指導的新竹縣兒少諮詢代表（竹縣兒少代表團），提供兒少權益、校園生活、公共參與、政策倡議與公開議題調查更新。</description>\n    <language>zh-TW</language>\n    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>\n    <ttl>1440</ttl>\n    <atom:link href="${publicOrigin}/feed.xml" rel="self" type="application/rss+xml"/>\n${surveyItems ? `${surveyItems}\n` : ""}${homepageItem}\n  </channel>\n</rss>\n`;
 }
 
 async function build() {
@@ -274,6 +296,8 @@ async function build() {
   for (const entry of entries) {
     fs.cpSync(path.join(root, entry), path.join(output, entry), { recursive: true });
   }
+  const live = await loadLiveData();
+  prerenderPages(live);
   walk(output);
 
   const runtimeConfig = path.join(output, "js", "env.js");
@@ -285,13 +309,14 @@ window.HCCCR_ENV.SUPABASE_ANON_KEY = ${JSON.stringify(supabaseAnonKey)};
 window.HCCCR_ENV.SITE_URL = ${JSON.stringify(publicOrigin)};
 `);
 
-  const listedSurveys = await getListedSurveys();
-  const publicSurveys = listedSurveys.filter(isCurrentlyPublic);
-  const prerenderedCount = prerenderSurveyPages(listedSurveys);
+  const publicSurveys = live.surveys.filter(isCurrentlyPublic);
+  const prerenderedCount = prerenderSurveyPages(live.surveys);
   fs.writeFileSync(path.join(output, "robots.txt"), `User-agent: *\nAllow: ${basePath ? `${basePath}/` : "/"}\nDisallow: ${basePath}/admin/\nSitemap: ${publicOrigin}/sitemap.xml\n`);
   fs.writeFileSync(path.join(output, "sitemap.xml"), createSitemap(publicSurveys));
   fs.writeFileSync(path.join(output, "feed.xml"), createRss(publicSurveys));
-  fs.copyFileSync(path.join(output, "survey-detail.html"), path.join(output, "404.html"));
+  fs.writeFileSync(path.join(output, "404.html"), fs.readFileSync(path.join(output, "survey-detail.html"), "utf8")
+    .replace(/<title>[^<]*<\/title>/, "<title>找不到頁面｜新竹縣兒少諮詢代表</title>")
+    .replace(/\s*<link rel="canonical"[^>]*>/, ""));
   fs.writeFileSync(path.join(output, ".nojekyll"), "");
   if (customDomain) fs.writeFileSync(path.join(output, "CNAME"), `${customDomain}\n`);
 
