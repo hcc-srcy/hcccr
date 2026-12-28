@@ -61,7 +61,8 @@ test("homepage and survey directory render", async ({ page }, testInfo) => {
   await expect(page.locator(".hero__image")).toHaveJSProperty("complete", true);
   await expect(page.locator("[data-home-surveys] .survey-card")).toHaveCount(2);
   await expect(page.locator(".pathways a")).toHaveCount(3);
-  await expect(page.locator(".pathways a").first()).toHaveAttribute("href", /surveys/);
+  await expect(page.locator(".pathways a").first()).toHaveAttribute("href", /contact/);
+  await expect(page.locator(".pathways a").last()).toHaveAttribute("href", /team\.html#join$/);
   await expect(page.locator("[data-reveal]").first()).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
@@ -92,12 +93,12 @@ test("rounded design tokens and responsive layouts remain consistent", async ({ 
   await expect(page.locator(".hero__actions .button").first()).toHaveCSS("border-top-width", "2px");
   await expect(page.locator(".hero__actions .button").first()).toHaveCSS("background-color", "rgb(169, 88, 73)");
   await expect(page.locator(".hero__actions .button").first()).toHaveCSS("box-shadow", /rgba?\(47, 40, 32/);
-  for (const selector of [".site-header__inner", ".hero__actions .button", ".survey-card", ".faq-item", ".cta-panel"]) {
+  for (const selector of [".site-header__inner", ".hero__actions .button", ".survey-card", ".rights-card", ".pathways a", ".cta-panel"]) {
     const radius = await page.locator(selector).first().evaluate((element) => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius));
     expect(radius, selector).toBeGreaterThanOrEqual(14);
   }
   expect(await getContrastRatio(page.locator(".hero__actions .button").first())).toBeGreaterThanOrEqual(4.5);
-  expect(await getContrastRatio(page.locator(".home-about .mission-copy > p:not(.eyebrow)"))).toBeGreaterThanOrEqual(4.5);
+  expect(await getContrastRatio(page.locator(".hero__lead"))).toBeGreaterThanOrEqual(4.5);
 
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -156,8 +157,8 @@ test("public pages share the same complete footer", async ({ page }) => {
     const footer = page.locator(".site-footer");
     await expect(footer.locator(".site-footer__main")).toHaveCount(1);
     await expect(footer.locator(".footer-links")).toHaveCount(2);
-    await expect(footer.locator("a")).toHaveCount(10);
-    await expect(footer.locator(".site-footer__bottom")).toContainText("CC BY-SA 4.0");
+    await expect(footer.locator("a")).toHaveCount(9);
+    await expect(footer.locator(".site-footer__bottom")).toContainText("新竹縣兒少諮詢代表");
   }
 });
 
@@ -188,7 +189,7 @@ test("static pages expose canonical, social, and structured SEO metadata", async
   expect(homepageGraph.find((item) => item["@type"] === "Organization").logo.url).toBe("https://hcccr.bond/assets/site-logo.webp");
   await expect(page).toHaveTitle(/新竹縣兒少諮詢代表/);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /新竹縣政府社會處/);
-  await expect(page.locator("#about")).toContainText("新竹縣政府相關局處");
+  await expect(page.getByRole("heading", { name: "新竹縣兒少關心什麼？" })).toBeVisible();
 
   for (const [pathname, canonical] of [
     ["/surveys", "https://hcccr.bond/surveys.html"],
@@ -230,6 +231,10 @@ test("target search terms appear in titles, headings, and llms.txt", async ({ pa
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     await expect(page.locator("h1")).toHaveCount(1);
   }
+  for (const pathname of ["/", "/surveys", "/team.html", "/rights.html", "/contact"]) {
+    await page.goto(pathname);
+    await expect(page.locator("main"), pathname).toContainText("新竹縣兒少代表");
+  }
   const llms = await request.get("/llms.txt");
   expect(llms.ok()).toBe(true);
   const text = await llms.text();
@@ -238,13 +243,32 @@ test("target search terms appear in titles, headings, and llms.txt", async ({ pa
 });
 
 test("visible FAQ text matches its structured data", async ({ page }) => {
-  for (const pathname of ["/", "/team.html", "/rights.html"]) {
+  for (const pathname of ["/surveys", "/team.html", "/rights.html"]) {
     await page.goto(pathname);
     const graph = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())["@graph"];
     const structured = graph.find((item) => item["@type"] === "FAQPage").mainEntity.map((item) => [item.name, item.acceptedAnswer.text]);
     const visible = await page.locator(".faq-item").evaluateAll((items) => items.map((item) => [item.querySelector("summary span").textContent, item.querySelector("p").textContent]));
-    expect(visible).toEqual(structured);
+    expect(visible.length).toBeGreaterThanOrEqual(3);
+    expect(structured).toEqual(expect.arrayContaining(visible));
+    // 以問句標題呈現的段落也會列入，但同樣必須看得到。
+    const pageText = await page.locator("main").evaluate((main) => main.textContent);
+    structured.flat().forEach((text) => expect(pageText).toContain(text));
   }
+});
+
+test("each topic is explained in one place only", async ({ page }) => {
+  const seen = new Map();
+  const repeated = [];
+  for (const pathname of ["/", "/surveys", "/team.html", "/rights.html", "/proposals.html", "/contact"]) {
+    await page.goto(pathname);
+    const sentences = await page.locator("main").evaluate((main) => [...main.querySelectorAll("p[data-content-key], p[data-content-key] ~ p, .page-hero__lead")]
+      .flatMap((node) => node.textContent.split(/[。？！]/)).map((text) => text.trim()).filter((text) => text.length >= 12));
+    new Set(sentences).forEach((text) => {
+      if (seen.has(text)) repeated.push(`${text}（${seen.get(text)}、${pathname}）`);
+      seen.set(text, pathname);
+    });
+  }
+  expect(repeated).toEqual([]);
 });
 
 test("content saved with an older default follows the current default", async ({ page }) => {

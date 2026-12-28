@@ -39,28 +39,29 @@ const PAGES = {
     title: "新竹縣兒少代表｜新竹縣兒少諮詢代表官方網站",
     description: "新竹縣兒少代表（新竹縣兒少諮詢代表、竹縣兒少代表團）官方網站。由新竹縣兒童與少年組成，受新竹縣政府社會處指導，透過議題調查與政策提案，讓新竹縣兒少的聲音進入公共決策。",
     keywords: ["兒少代表", "新竹縣兒少代表", "新竹縣兒少", "新竹縣兒少諮詢代表", "竹縣兒少代表團", "新竹縣政府兒少政策", "新竹縣兒少權益"],
-    about: [], faq: { prefix: "home.faq", count: 4 },
+    about: ["新竹縣兒少", "兒少代表"],
   },
   "surveys.html": {
-    route: "/surveys", path: "/surveys.html", type: "CollectionPage", crumb: "議題調查", bodyScripts: ["surveys"],
+    route: "/surveys", path: "/surveys.html", type: "CollectionPage", crumb: "議題調查", bodyScripts: ["surveys"], content: true,
     title: "新竹縣兒少議題調查｜新竹縣兒少代表",
     description: "新竹縣兒少代表發起的議題調查。匿名分享校園生活、學生權益與公共參與經驗，作為向新竹縣政府提出兒少政策建議的依據。",
     keywords: ["新竹縣兒少議題調查", "新竹縣兒少", "新竹縣學生權益", "新竹縣校園生活", "兒少公共參與"],
-    about: ["新竹縣兒少議題調查", "新竹縣學生權益"],
+    about: ["新竹縣兒少議題調查", "新竹縣學生權益"], faq: { prefix: "surveys.faq", count: 4 },
   },
   "team.html": {
     route: "/team.html", path: "/team.html", type: "AboutPage", crumb: "兒少代表", bodyScripts: ["team"], content: true,
     title: "新竹縣兒少代表是什麼？任務、名單與法源｜竹縣兒少代表團",
     description: "新竹縣兒少代表的正式名稱是新竹縣兒少諮詢代表，由縣內兒童與少年組成，受新竹縣政府社會處指導。認識兒少代表的任務、法律依據、關注議題與參與方式。",
     keywords: ["兒少代表", "兒少代表是什麼", "新竹縣兒少代表", "新竹縣兒少諮詢代表", "竹縣兒少代表團", "兒少代表遴選", "兒少公共參與"],
-    about: ["兒少代表", "兒少公共參與"], faq: { prefix: "team.faq", count: 5 },
+    about: ["兒少代表", "兒少公共參與"],
+    faq: { prefix: "team.faq", count: 3, extra: [["team.about_title", "team.about_body_1"], ["team.cta_title", "team.join_body"]] },
   },
   "rights.html": {
     route: "/rights.html", path: "/rights.html", type: "WebPage", crumb: "兒童權利公約", bodyScripts: ["rights"], content: true,
     title: "兒童權利公約（CRC）與新竹縣兒少權益｜新竹縣兒少代表",
     description: "用一般版與兒童版認識《兒童權利公約》（CRC）的四項一般性原則、四大權利與台灣施行歷程，了解新竹縣兒少權益與兒童表意權如何落實。",
     keywords: ["兒童權利公約", "CRC", "新竹縣兒少權益", "兒童表意權", "兒少公共參與"],
-    about: ["兒童權利公約", "新竹縣兒少權益", "兒童表意權"], faq: { prefix: "team.rights_faq", count: 4 },
+    about: ["兒童權利公約", "新竹縣兒少權益", "兒童表意權"], faq: { prefix: "team.rights_faq", count: 3 },
   },
   "proposals.html": {
     route: "/proposals.html", path: "/proposals.html", type: "CollectionPage", crumb: "提案進度", bodyScripts: ["proposals"], content: true,
@@ -122,10 +123,10 @@ function commonHead() {
 
 function faqEntries(page, content) {
   if (!page.faq) return [];
-  return Array.from({ length: page.faq.count }, (_, index) => ({
-    question: content[`${page.faq.prefix}_q${index + 1}`],
-    answer: content[`${page.faq.prefix}_a${index + 1}`],
-  })).filter((entry) => entry.question && entry.answer);
+  const { prefix, count, extra = [] } = page.faq;
+  // extra：頁面上以問句為標題、內文即為回答的段落，不必在常見問題重複一次。
+  const keys = [...extra, ...Array.from({ length: count }, (_, index) => [`${prefix}_q${index + 1}`, `${prefix}_a${index + 1}`])];
+  return keys.map(([question, answer]) => ({ question: content[question], answer: content[answer] })).filter((entry) => entry.question && entry.answer);
 }
 
 function organizationNode() {
@@ -296,7 +297,7 @@ function renderFooter() {
       <nav class="footer-links" aria-label="網站內容"><strong>一起參與</strong><a href="/surveys">新竹縣兒少議題調查</a><a href="/proposals.html">兒少提案進度</a><a href="/contact">聯絡兒少代表</a></nav>
       <nav class="footer-links" aria-label="網站資訊"><strong>認識更多</strong><a href="/team.html">新竹縣兒少代表</a><a href="/rights.html">兒童權利公約</a><a href="/terms">隱私權政策</a><a href="/admin/">管理後台</a><a href="https://github.com/hcc-srcy/hcccr">開放原始碼</a></nav>
     </div>
-    <div class="container site-footer__bottom"><p>© 2026 新竹縣兒少諮詢代表</p><p>風景照片：<a href="https://commons.wikimedia.org/wiki/File:Guanxi_Township_in_Hsinchu_County_Wikivoyage_Banner.jpg">Yuriy kosygin</a>，CC BY-SA 4.0</p></div>
+    <div class="container site-footer__bottom"><p>© 2026 新竹縣兒少諮詢代表</p></div>
   </footer>`;
 }
 
@@ -349,7 +350,7 @@ function renderPage(html, file, options = {}) {
 
 function renderLlms({ content = defaultContent, surveys = [], proposals = [] } = {}) {
   const line = (value) => String(value || "").replace(/\s+/g, " ").trim();
-  const faq = ["index.html", "team.html", "rights.html"].flatMap((file) => faqEntries(PAGES[file], content));
+  const faq = ["team.html", "surveys.html", "rights.html"].flatMap((file) => faqEntries(PAGES[file], content));
   const pages = Object.values(PAGES).filter((page) => page.path && !page.robots);
   return [
     "# 新竹縣兒少代表（新竹縣兒少諮詢代表）",

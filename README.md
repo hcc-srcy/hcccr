@@ -332,8 +332,6 @@ npm test -- --workers=1
 
 架構、資料處理或隱私行為有變更時，必須同步檢查 `README.md`、`TERMS.md` 與 `AGENTS.md`。
 
-## 授權與素材
+## 授權
 
 程式碼依 [`LICENSE`](LICENSE) 所載 MIT License 授權。
-
-首頁關西鎮牛欄河親水公園照片來自 Wikimedia Commons 的 [Guanxi Township in Hsinchu County Wikivoyage Banner](https://commons.wikimedia.org/wiki/File:Guanxi_Township_in_Hsinchu_County_Wikivoyage_Banner.jpg)，作者 Yuriy kosygin，依 CC BY-SA 4.0 使用；網站頁尾保留來源標示。
